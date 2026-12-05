@@ -1,0 +1,23 @@
+// ==========================================
+// H-CODE FULL POWER TEST
+// The Ultimate System Language!
+// ==========================================
+
+// 1. Variables & Math
+let base_power = 50
+var multiplier = 3
+let total_power = base_power * multiplier + 10
+
+// 2. Memory Pointers (Machine Control)
+let health = 1000
+let health_ptr = &health
+
+// 3. Inline Assembly (CPU Control)
+asm "nop"
+asm "mov x0, 99"
+
+// 4. Print the results natively!
+print("=== H-CODE FULL POWER TEST ===")
+print(total_power)
+print(*health_ptr)
+print("CPU executed raw ASM successfully!")

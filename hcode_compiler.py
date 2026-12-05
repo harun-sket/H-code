@@ -1,0 +1,512 @@
+import re, os, sys, math
+
+class Token:
+    def __init__(self, type, value, line, col):
+        self.type, self.value, self.line, self.col = type, value, line, col
+    def __repr__(self):
+        return f"Token({self.type}, '{self.value}', line {self.line})"
+
+TOKEN_SPEC = [
+    ('COMMENT', r'//[^\n]*'),
+    ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram)\b'),
+    ('ASM', r'\basm\b'),
+    ('TYPE', r'\b(Int|Float|String|Bool)\b'),
+    ('ARROW', r'->'), ('GTE', r'>='), ('LTE', r'<='), ('EQ', r'=='), ('NEQ', r'!='),
+    ('GT', r'>'), ('LT', r'<'), ('DOT', r'\.'), ('DOTDOT', r'\.\.'),
+    ('STAR', r'\*'), ('AMP', r'&'), ('ASSIGN', r'='),
+    ('PLUS', r'\+'), ('MINUS', r'-'), ('SLASH', r'/'), ('COLON', r':'),
+    ('COMMA', r','), ('LPAREN', r'\('), ('RPAREN', r'\)'),
+    ('LBRACKET', r'\['), ('RBRACKET', r'\]'),
+    ('NUMBER', r'\d+(\.\d+)?'), ('STRING', r'".*?"'),
+    ('IDENT', r'[a-zA-Z_][a-zA-Z0-9_]*'),
+    ('SKIP', r'[ \t]+'), ('MISMATCH', r'.')
+]
+tok_regex = '|'.join('(?P<%s>%s)' % pair for pair in TOKEN_SPEC)
+
+def lex(code):
+    lines = code.split('\n')
+    tokens = []
+    indent_stack = [0]
+    for line_idx, line in enumerate(lines):
+        line_num = line_idx + 1
+        temp = line.lstrip(' \t')
+        if not temp or temp.startswith('//'): continue
+        indent = len(line) - len(temp)
+        if indent > indent_stack[-1]:
+            tokens.append(Token('INDENT', '', line_num, 0))
+            indent_stack.append(indent)
+        elif indent < indent_stack[-1]:
+            while indent < indent_stack[-1]:
+                tokens.append(Token('DEDENT', '', line_num, 0))
+                indent_stack.pop()
+        for mo in re.finditer(tok_regex, temp):
+            kind, value = mo.lastgroup, mo.group()
+            if kind in ('SKIP', 'COMMENT'): continue
+            if kind == 'MISMATCH': raise RuntimeError(f'[H-CODE ERROR] Illegal char "{value}" on line {line_num}')
+            tokens.append(Token(kind, value, line_num, mo.start()))
+        tokens.append(Token('NEWLINE', '\n', line_num, len(temp)))
+    while len(indent_stack) > 1:
+        tokens.append(Token('DEDENT', '', line_num, 0))
+        indent_stack.pop()
+    return iter(tokens)
+
+# THE FIX: Map H-code types to C types!
+def map_type(t):
+    if t == 'Int': return 'int'
+    if t == 'Float': return 'double'
+    if t == 'String': return 'char*'
+    if t == 'Bool': return 'int'
+    if t == 'void': return 'void'
+    return t  # Struct names pass through unchanged
+
+class ASTNode: pass
+class NumNode(ASTNode):
+    def __init__(self, v): self.v = v
+class StrNode(ASTNode):
+    def __init__(self, v): self.v = v
+class VarNode(ASTNode):
+    def __init__(self, n): self.n = n
+class DeclNode(ASTNode):
+    def __init__(self, kw, n, e): self.kw, self.n, self.e = kw, n, e
+class AssignNode(ASTNode):
+    def __init__(self, n, e): self.n, self.e = n, e
+class DerefAssignNode(ASTNode):
+    def __init__(self, n, e): self.n, self.e = n, e
+class AddrNode(ASTNode):
+    def __init__(self, n): self.n = n
+class DerefNode(ASTNode):
+    def __init__(self, n): self.n = n
+class BinOpNode(ASTNode):
+    def __init__(self, l, op, r): self.l, self.op, self.r = l, op, r
+class AsmNode(ASTNode):
+    def __init__(self, c): self.c = c
+class PrintNode(ASTNode):
+    def __init__(self, e): self.e = e
+class ArrayLiteralNode(ASTNode):
+    def __init__(self, elements): self.elements = elements
+class ArrayAccessNode(ASTNode):
+    def __init__(self, name, idx): self.name, self.idx = name, idx
+class ArrayAssignNode(ASTNode):
+    def __init__(self, name, idx, val): self.name, self.idx, self.val = name, idx, val
+class RangeNode(ASTNode):
+    def __init__(self, start, end): self.start, self.end = start, end
+class ForNode(ASTNode):
+    def __init__(self, var, iter, body): self.var, self.iter, self.body = var, iter, body
+class WhileNode(ASTNode):
+    def __init__(self, cond, body): self.cond, self.body = cond, body
+class BreakNode(ASTNode): pass
+class ContinueNode(ASTNode): pass
+class ListCreateNode(ASTNode): pass
+class ListPushNode(ASTNode):
+    def __init__(self, name, val): self.name, self.val = name, val
+class ListLenNode(ASTNode):
+    def __init__(self, name): self.name = name
+class VectorCreateNode(ASTNode):
+    def __init__(self, elements): self.elements = elements
+class VectorOpNode(ASTNode):
+    def __init__(self, name, op, arg=None): self.name, self.op, self.arg = name, op, arg
+class RAMCreateNode(ASTNode):
+    def __init__(self, slots): self.slots = slots
+class RAMStoreNode(ASTNode):
+    def __init__(self, name, idx, v1, v2, v3): self.name, self.idx, self.v1, self.v2, self.v3 = name, idx, v1, v2, v3
+class RAMLoadNode(ASTNode):
+    def __init__(self, name, idx, dim): self.name, self.idx, self.dim = name, idx, dim
+class FuncDefNode(ASTNode):
+    def __init__(self, name, params, ret_type, body): self.name, self.params, self.ret_type, self.body = name, params, ret_type, body
+class FuncCallNode(ASTNode):
+    def __init__(self, name, args): self.name, self.args = name, args
+class ReturnNode(ASTNode):
+    def __init__(self, expr): self.expr = expr
+class StructDefNode(ASTNode):
+    def __init__(self, name, fields): self.name, self.fields = name, fields
+class StructCreateNode(ASTNode):
+    def __init__(self, name): self.name = name
+class StructAccessNode(ASTNode):
+    def __init__(self, obj, field): self.obj, self.field = obj, field
+class StructAssignNode(ASTNode):
+    def __init__(self, obj, field, val): self.obj, self.field, self.val = obj, field, val
+
+struct_names = set()
+func_names = set()
+
+class Parser:
+    def __init__(self, tokens): self.tokens, self.pos = list(tokens), 0
+    def cur(self): return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+    def peek(self, offset=1): return self.tokens[self.pos + offset] if self.pos + offset < len(self.tokens) else None
+    def eat(self, t):
+        if self.cur() and self.cur().type == t: self.pos += 1
+        else: raise RuntimeError(f'[PARSE ERROR] Expected {t}, got {self.cur()}')
+    def parse(self):
+        nodes = []
+        while self.cur():
+            if self.cur().type == 'NEWLINE':
+                self.pos += 1
+                continue
+            nodes.append(self.stmt())
+        return nodes
+    def stmt(self):
+        t = self.cur()
+        if not t: return None
+        if t.type == 'STAR' and self.peek() and self.peek().type == 'IDENT':
+            next_next = self.peek(2)
+            if next_next and next_next.type == 'ASSIGN':
+                self.eat('STAR'); n = self.cur().value; self.eat('IDENT'); self.eat('ASSIGN')
+                return DerefAssignNode(n, self.expr())
+        if t.type == 'KEYWORD':
+            if t.value in ('let', 'var'): return self.decl()
+            if t.value == 'print': return self.print_stmt()
+            if t.value == 'for': return self.for_stmt()
+            if t.value == 'while': return self.while_stmt()
+            if t.value == 'break': self.eat('KEYWORD'); return BreakNode()
+            if t.value == 'continue': self.eat('KEYWORD'); return ContinueNode()
+            if t.value == 'return': self.eat('KEYWORD'); return ReturnNode(self.expr())
+            if t.value == 'func': return self.func_def()
+            if t.value == 'struct': return self.struct_def()
+        elif t.type == 'ASM':
+            return self.asm()
+        elif t.type == 'IDENT':
+            n = t.value; self.eat('IDENT')
+            if self.cur() and self.cur().type == 'DOT':
+                self.eat('DOT')
+                prop = self.cur().value; self.eat('IDENT')
+                if prop == 'push':
+                    self.eat('LPAREN'); val = self.expr(); self.eat('RPAREN')
+                    return ListPushNode(n, val)
+                elif prop == 'len':
+                    return ListLenNode(n)
+                elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
+                    if prop == 'magnitude':
+                        if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
+                        return VectorOpNode(n, prop)
+                    else:
+                        self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
+                        return VectorOpNode(n, prop, arg)
+                elif prop == 'store':
+                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
+                    v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
+                    self.eat('RPAREN')
+                    return RAMStoreNode(n, idx, v1, v2, v3)
+                elif prop == 'load':
+                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
+                    return RAMLoadNode(n, idx, dim)
+                else:
+                    if self.cur() and self.cur().type == 'ASSIGN':
+                        self.eat('ASSIGN'); return StructAssignNode(n, prop, self.expr())
+                    else:
+                        return StructAccessNode(n, prop)
+            # THE FIX: Check if it's a struct creation (Player()) vs function call (add())
+            if self.cur() and self.cur().type == 'LPAREN':
+                if n in struct_names:
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return StructCreateNode(n)
+                self.eat('LPAREN')
+                args = []
+                if self.cur() and self.cur().type != 'RPAREN':
+                    args.append(self.expr())
+                    while self.cur() and self.cur().type == 'COMMA':
+                        self.eat('COMMA'); args.append(self.expr())
+                self.eat('RPAREN')
+                return FuncCallNode(n, args)
+            if self.cur() and self.cur().type == 'LBRACKET':
+                self.eat('LBRACKET'); idx = self.expr(); self.eat('RBRACKET')
+                if self.cur() and self.cur().type == 'ASSIGN':
+                    self.eat('ASSIGN'); return ArrayAssignNode(n, idx, self.expr())
+                else:
+                    return ArrayAccessNode(n, idx)
+            if self.cur() and self.cur().type == 'ASSIGN':
+                self.eat('ASSIGN'); return AssignNode(n, self.expr())
+            else:
+                return VarNode(n)
+        return self.expr()
+    def decl(self):
+        kw = self.cur().value; self.eat('KEYWORD')
+        n = self.cur().value; self.eat('IDENT')
+        self.eat('ASSIGN')
+        return DeclNode(kw, n, self.expr())
+    def print_stmt(self):
+        self.eat('KEYWORD'); self.eat('LPAREN')
+        e = self.expr(); self.eat('RPAREN')
+        return PrintNode(e)
+    def for_stmt(self):
+        self.eat('KEYWORD'); var = self.cur().value; self.eat('IDENT')
+        self.eat('KEYWORD'); iter = self.comparison(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            body.append(self.stmt())
+        self.eat('DEDENT')
+        return ForNode(var, iter, body)
+    def while_stmt(self):
+        self.eat('KEYWORD'); cond = self.comparison(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            body.append(self.stmt())
+        self.eat('DEDENT')
+        return WhileNode(cond, body)
+    def asm(self):
+        self.eat('ASM'); c = self.cur().value; self.eat('STRING')
+        return AsmNode(c)
+    def func_def(self):
+        self.eat('KEYWORD')
+        name = self.cur().value; self.eat('IDENT')
+        func_names.add(name)
+        self.eat('LPAREN')
+        params = []
+        if self.cur() and self.cur().type != 'RPAREN':
+            pname = self.cur().value; self.eat('IDENT')
+            self.eat('COLON'); ptype = self.cur().value; self.eat('TYPE')
+            params.append((pname, ptype))
+            while self.cur() and self.cur().type == 'COMMA':
+                self.eat('COMMA')
+                pname = self.cur().value; self.eat('IDENT')
+                self.eat('COLON'); ptype = self.cur().value; self.eat('TYPE')
+                params.append((pname, ptype))
+        self.eat('RPAREN')
+        ret_type = 'void'
+        if self.cur() and self.cur().type == 'ARROW':
+            self.eat('ARROW'); ret_type = self.cur().value; self.eat('TYPE')
+        self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            body.append(self.stmt())
+        self.eat('DEDENT')
+        return FuncDefNode(name, params, ret_type, body)
+    def struct_def(self):
+        self.eat('KEYWORD')
+        name = self.cur().value; self.eat('IDENT')
+        struct_names.add(name)  # THE FIX: Register struct name!
+        self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        fields = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            fname = self.cur().value; self.eat('IDENT')
+            self.eat('COLON'); ftype = self.cur().value; self.eat('TYPE')
+            fields.append((fname, ftype))
+        self.eat('DEDENT')
+        return StructDefNode(name, fields)
+    def comparison(self):
+        node = self.expr()
+        while self.cur() and self.cur().type in ('GT', 'LT', 'EQ', 'NEQ', 'GTE', 'LTE'):
+            op = self.cur().value; self.eat(self.cur().type)
+            node = BinOpNode(node, op, self.expr())
+        return node
+    def expr(self):
+        node = self.term()
+        if self.cur() and self.cur().type == 'DOTDOT':
+            self.eat('DOTDOT'); return RangeNode(node, self.term())
+        while self.cur() and self.cur().type in ('PLUS', 'MINUS'):
+            op = self.cur().value; self.eat(self.cur().type)
+            node = BinOpNode(node, op, self.term())
+        return node
+    def term(self):
+        node = self.factor()
+        while self.cur() and self.cur().type in ('STAR', 'SLASH'):
+            op = self.cur().value; self.eat(self.cur().type)
+            node = BinOpNode(node, op, self.factor())
+        return node
+    def factor(self):
+        t = self.cur()
+        if t.type == 'AMP': self.eat('AMP'); n = self.cur().value; self.eat('IDENT'); return AddrNode(n)
+        if t.type == 'STAR': self.eat('STAR'); n = self.cur().value; self.eat('IDENT'); return DerefNode(n)
+        if t.type == 'NUMBER': self.eat('NUMBER'); return NumNode(float(t.value) if '.' in t.value else int(t.value))
+        if t.type == 'STRING': self.eat('STRING'); return StrNode(t.value)
+        if t.type == 'KEYWORD' and t.value == 'list':
+            self.eat('KEYWORD'); self.eat('LPAREN'); self.eat('RPAREN')
+            return ListCreateNode()
+        if t.type == 'KEYWORD' and t.value == 'vector':
+            self.eat('KEYWORD'); self.eat('LPAREN')
+            elements = []
+            if self.cur() and self.cur().type != 'RPAREN':
+                elements.append(self.expr())
+                while self.cur() and self.cur().type == 'COMMA':
+                    self.eat('COMMA'); elements.append(self.expr())
+            self.eat('RPAREN')
+            return VectorCreateNode(elements)
+        if t.type == 'KEYWORD' and t.value == 'ram':
+            self.eat('KEYWORD'); self.eat('LPAREN')
+            slots = self.expr()
+            self.eat('RPAREN')
+            return RAMCreateNode(slots)
+        if t.type == 'IDENT':
+            n = t.value; self.eat('IDENT')
+            # THE FIX: Check struct creation in expressions too
+            if self.cur() and self.cur().type == 'LPAREN':
+                if n in struct_names:
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return StructCreateNode(n)
+                self.eat('LPAREN')
+                args = []
+                if self.cur() and self.cur().type != 'RPAREN':
+                    args.append(self.expr())
+                    while self.cur() and self.cur().type == 'COMMA':
+                        self.eat('COMMA'); args.append(self.expr())
+                self.eat('RPAREN')
+                return FuncCallNode(n, args)
+            if self.cur() and self.cur().type == 'DOT':
+                self.eat('DOT')
+                prop = self.cur().value; self.eat('IDENT')
+                if prop == 'len': return ListLenNode(n)
+                elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
+                    if prop == 'magnitude':
+                        if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
+                        return VectorOpNode(n, prop)
+                    else:
+                        self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
+                        return VectorOpNode(n, prop, arg)
+                elif prop == 'store':
+                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
+                    v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
+                    self.eat('RPAREN')
+                    return RAMStoreNode(n, idx, v1, v2, v3)
+                elif prop == 'load':
+                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
+                    return RAMLoadNode(n, idx, dim)
+                else:
+                    return StructAccessNode(n, prop)
+            if self.cur() and self.cur().type == 'LBRACKET':
+                self.eat('LBRACKET'); idx = self.expr(); self.eat('RBRACKET')
+                return ArrayAccessNode(n, idx)
+            return VarNode(n)
+        if t.type == 'LPAREN': self.eat('LPAREN'); n = self.comparison(); self.eat('RPAREN'); return n
+        if t.type == 'LBRACKET':
+            self.eat('LBRACKET'); elements = []
+            if self.cur() and self.cur().type != 'RBRACKET':
+                elements.append(self.expr())
+                while self.cur() and self.cur().type == 'COMMA':
+                    self.eat('COMMA'); elements.append(self.expr())
+            self.eat('RBRACKET')
+            return ArrayLiteralNode(elements)
+        raise RuntimeError(f'[PARSE ERROR] Unexpected token: {t}')
+
+list_vars = set()
+
+def transpile(n, indent=1):
+    ind = "    " * indent
+    if isinstance(n, NumNode): return str(n.v)
+    if isinstance(n, StrNode): return n.v
+    if isinstance(n, VarNode): return n.n
+    if isinstance(n, AddrNode): return f"&{n.n}"
+    if isinstance(n, DerefNode): return f"*{n.n}"
+    if isinstance(n, AsmNode): return f'{ind}__asm__ volatile ("{n.c.strip(chr(34))}");'
+    if isinstance(n, ListCreateNode): return ""
+    if isinstance(n, ListPushNode): return f"{ind}list_push(&{n.name}, {transpile(n.val, 0)});"
+    if isinstance(n, ListLenNode): return f"{n.name}.size"
+    if isinstance(n, VectorCreateNode): return f"{{{', '.join([transpile(e, 0) for e in n.elements])}}}"
+    if isinstance(n, VectorOpNode):
+        if n.op == 'dot': return f"vec_dot({n.name}, {transpile(n.arg, 0)})"
+        elif n.op == 'similarity': return f"vec_similarity({n.name}, {transpile(n.arg, 0)})"
+        elif n.op == 'magnitude': return f"vec_magnitude({n.name})"
+    if isinstance(n, RAMCreateNode):
+        return f"calloc({transpile(n.slots, 0)} * 3, sizeof(double))"
+    if isinstance(n, RAMStoreNode):
+        return f"{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 0] = {transpile(n.v1, 0)};\n{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 1] = {transpile(n.v2, 0)};\n{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 2] = {transpile(n.v3, 0)};"
+    if isinstance(n, RAMLoadNode):
+        return f"{n.name}[({transpile(n.idx, 0)} * 3) + {transpile(n.dim, 0)}]"
+    # THE FIX: Use map_type for function signatures!
+    if isinstance(n, FuncDefNode):
+        params = ", ".join([f"{map_type(t)} {p}" for p, t in n.params])
+        ret = map_type(n.ret_type)
+        body = "\n".join([transpile(s, 1) for s in n.body])
+        return f"{ret} {n.name}({params}) {{\n{body}\n}}"
+    if isinstance(n, FuncCallNode):
+        args = ", ".join([transpile(a, 0) for a in n.args])
+        return f"{n.name}({args})"
+    if isinstance(n, ReturnNode):
+        return f"{ind}return {transpile(n.expr, 0)};"
+    # THE FIX: Use map_type for struct fields!
+    if isinstance(n, StructDefNode):
+        fields = "\n".join([f"    {map_type(t)} {f};" for f, t in n.fields])
+        return f"typedef struct {{\n{fields}\n}} {n.name};"
+    if isinstance(n, StructCreateNode):
+        return f"(struct {n.name}){{0}}"
+    if isinstance(n, StructAccessNode):
+        return f"{n.obj}.{n.field}"
+    if isinstance(n, StructAssignNode):
+        return f"{ind}{n.obj}.{n.field} = {transpile(n.val, 0)};"
+    if isinstance(n, ArrayLiteralNode): return f"{{{', '.join([transpile(e, 0) for e in n.elements])}}}"
+    if isinstance(n, ArrayAccessNode):
+        if n.name in list_vars: return f"{n.name}.data[{transpile(n.idx, 0)}]"
+        return f"{n.name}[{transpile(n.idx, 0)}]"
+    if isinstance(n, DeclNode):
+        if isinstance(n.e, ListCreateNode):
+            list_vars.add(n.n)
+            return f"{ind}ListInt {n.n} = {{0, 0, 0}};"
+        if isinstance(n.e, VectorCreateNode):
+            size = len(n.e.elements)
+            return f"{ind}double {n.n}[{size}] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}}; int {n.n}_size = {size};"
+        if isinstance(n.e, RAMCreateNode):
+            return f"{ind}double* {n.n} = (double*)calloc({transpile(n.e.slots, 0)} * 3, sizeof(double));"
+        # THE FIX: Struct variable declaration!
+        if isinstance(n.e, StructCreateNode):
+            return f"{ind}{n.e.name} {n.n} = {{0}};"
+        if isinstance(n.e, ArrayLiteralNode):
+            return f"{ind}int {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
+        ct = "int*" if isinstance(n.e, AddrNode) else ("double" if isinstance(n.e, NumNode) and isinstance(n.e.v, float) else "int")
+        return f"{ind}{ct} {n.n} = {transpile(n.e, 0)};"
+    if isinstance(n, AssignNode): return f"{ind}{n.n} = {transpile(n.e, 0)};"
+    if isinstance(n, DerefAssignNode): return f"{ind}*{n.n} = {transpile(n.e, 0)};"
+    if isinstance(n, ArrayAssignNode):
+        if n.name in list_vars: return f"{ind}{n.name}.data[{transpile(n.idx, 0)}] = {transpile(n.val, 0)};"
+        return f"{ind}{n.name}[{transpile(n.idx, 0)}] = {transpile(n.val, 0)};"
+    if isinstance(n, BinOpNode): return f"({transpile(n.l, 0)} {n.op} {transpile(n.r, 0)})"
+    if isinstance(n, PrintNode):
+        inner = transpile(n.e, 0)
+        if isinstance(n.e, StrNode): return f'{ind}printf("{inner[1:-1]}\\n");'
+        if isinstance(n.e, (VectorOpNode, RAMLoadNode)): return f'{ind}printf("%f\\n", {inner});'
+        if isinstance(n.e, FuncCallNode): return f'{ind}printf("%d\\n", {inner});'
+        return f'{ind}printf("%d\\n", {inner});'
+    if isinstance(n, ForNode):
+        if isinstance(n.iter, RangeNode):
+            body = "\n".join([transpile(s, indent + 1) for s in n.body])
+            return f"{ind}for (int {n.var} = {transpile(n.iter.start, 0)}; {n.var} < {transpile(n.iter.end, 0)}; {n.var}++) {{\n{body}\n{ind}}}"
+        return f"{ind}// For loop over collection"
+    if isinstance(n, WhileNode):
+        body = "\n".join([transpile(s, indent + 1) for s in n.body])
+        return f"{ind}while ({transpile(n.cond, 0)}) {{\n{body}\n{ind}}}"
+    if isinstance(n, BreakNode): return f"{ind}break;"
+    if isinstance(n, ContinueNode): return f"{ind}continue;"
+    if isinstance(n, RangeNode): return f"range({transpile(n.start, 0)}, {transpile(n.end, 0)})"
+    return ""
+
+if len(sys.argv) < 2:
+    print("Usage: python hcode_compiler.py <file.hcode>"); sys.exit(1)
+
+filename = sys.argv[1]
+print(f"👑 COMPILING {filename}... 👑\n")
+with open(filename, 'r') as f: hcode_source = f.read()
+
+list_vars.clear(); struct_names.clear(); func_names.clear()
+ast = Parser(lex(hcode_source)).parse()
+
+c_code = """#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+typedef struct { int* data; int size; int capacity; } ListInt;
+void list_push(ListInt* list, int value) {
+    if (list->size >= list->capacity) {
+        list->capacity = list->capacity == 0 ? 4 : list->capacity * 2;
+        list->data = (int*)realloc(list->data, list->capacity * sizeof(int));
+    }
+    list->data[list->size++] = value;
+}
+double vec_dot(double* a, double* b) { double s=0; for(int i=0;i<3;i++) s+=a[i]*b[i]; return s; }
+double vec_magnitude(double* v) { double s=0; for(int i=0;i<3;i++) s+=v[i]*v[i]; return sqrt(s); }
+double vec_similarity(double* a, double* b) { return vec_dot(a, b) / (vec_magnitude(a) * vec_magnitude(b)); }
+
+"""
+for node in ast:
+    if isinstance(node, (FuncDefNode, StructDefNode)):
+        c_code += transpile(node) + "\n\n"
+
+c_code += "int main() {\n"
+for node in ast:
+    if not isinstance(node, (FuncDefNode, StructDefNode)):
+        c_code += transpile(node) + "\n"
+c_code += "    return 0;\n}\n"
+
+with open("output.c", "w") as f: f.write(c_code)
+print("--- COMPILING & RUNNING MACHINE CODE ---")
+os.system("clang output.c -o hcode_app -lm && ./hcode_app")

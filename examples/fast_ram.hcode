@@ -1,0 +1,32 @@
+// ==========================================
+// H-CODE FAST RAM TEST
+// How Real AI Engines Store Data!
+// ==========================================
+
+// Allocate ONE solid block of memory for 5 vectors (3D each)
+// This is O(1) allocation. No scattered mallocs!
+let ai_ram = ram(5)
+
+print("=== FAST RAM ALLOCATED ===")
+print("Writing vectors to contiguous memory...")
+
+// Store vectors directly into the RAM block using stride math!
+// ai_ram.store(index, dim0, dim1, dim2)
+ai_ram.store(0, 0.2, 0.8, 0.1)
+ai_ram.store(1, 0.9, 0.1, 0.5)
+ai_ram.store(2, 0.3, 0.7, 0.2)
+
+print("Reading directly from RAM cache...")
+
+// Load specific dimensions instantly: ai_ram.load(index, dimension)
+print("Vector 0, Dimension 1:")
+print(ai_ram.load(0, 1))
+
+print("Vector 1, Dimension 0:")
+print(ai_ram.load(1, 0))
+
+print("Vector 2, Dimension 2:")
+print(ai_ram.load(2, 2))
+
+print("=== FAST RAM UNLOCKED ===")
+print("This is exactly how GPU Tensors work!")

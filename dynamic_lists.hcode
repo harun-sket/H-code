@@ -1,0 +1,35 @@
+// ==========================================
+// H-CODE DYNAMIC LISTS TEST
+// Real Systems Programming!
+// ==========================================
+
+// Create an empty dynamic list
+let scores = list()
+
+// Push elements dynamically (memory allocates automatically!)
+scores.push(100)
+scores.push(250)
+scores.push(75)
+
+print("=== DYNAMIC LIST TEST ===")
+print("Score 0:")
+print(scores[0])
+print("Score 1:")
+print(scores[1])
+print("Score 2:")
+print(scores[2])
+
+print("Total items in list:")
+print(scores.len)
+
+// Modify an element directly in memory
+scores[1] = 999
+print("Modified Score 1:")
+print(scores[1])
+
+// Push more elements (triggers realloc behind the scenes!)
+scores.push(500)
+print("New Total items:")
+print(scores.len)
+
+print("=== DYNAMIC LISTS UNLOCKED ===")

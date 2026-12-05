@@ -1,0 +1,42 @@
+// ==========================================
+// H-CODE ARRAYS TEST
+// Unleashing the Power of Collections!
+// ==========================================
+
+// Create an array of player scores
+let scores = [100, 250, 75, 500, 300]
+
+print("=== PLAYER SCORES ===")
+print(scores[0])
+print(scores[1])
+print(scores[2])
+print(scores[3])
+print(scores[4])
+
+// Modify an array element (hack the score!)
+scores[2] = 999
+
+print("=== AFTER HACKING SCORE[2] ===")
+print(scores[2])
+
+// Array of enemy health values
+let enemy_hp = [50, 100, 75, 200]
+
+print("=== ENEMY HEALTH ===")
+print(enemy_hp[0])
+print(enemy_hp[1])
+print(enemy_hp[2])
+print(enemy_hp[3])
+
+// Damage enemy 0
+enemy_hp[0] = 0
+
+print("=== ENEMY 0 DEFEATED ===")
+print(enemy_hp[0])
+
+// Array math - calculate total score
+let total = scores[0] + scores[1] + scores[2] + scores[3] + scores[4]
+print("=== TOTAL SCORE ===")
+print(total)
+
+print("=== ARRAYS UNLOCKED ===")

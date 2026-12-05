@@ -1,0 +1,16 @@
+// Simple swap test
+let a = 50
+let b = 30
+
+print("Before swap:")
+print(a)
+print(b)
+
+// Swap using a temp variable
+let temp = a
+a = b
+b = temp
+
+print("After swap:")
+print(a)
+print(b)

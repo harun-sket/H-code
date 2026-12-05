@@ -1,0 +1,31 @@
+// ==========================================
+// H-CODE LOOPS TEST
+// ==========================================
+
+let scores = [100, 250, 75, 500, 300]
+
+print("=== PRINTING SCORES WITH FOR LOOP ===")
+for i in 0..5:
+    print(scores[i])
+
+let total = 0
+for i in 0..5:
+    total = total + scores[i]
+
+print("=== TOTAL SCORE ===")
+print(total)
+
+let countdown = 5
+print("=== COUNTDOWN ===")
+while countdown > 0:
+    print(countdown)
+    countdown = countdown - 1
+
+print("LIFTOFF!")
+
+print("=== SQUARES ===")
+for i in 1..6:
+    let square = i * i
+    print(square)
+
+print("=== LOOPS UNLOCKED ===")

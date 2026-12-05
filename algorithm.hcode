@@ -1,0 +1,143 @@
+// ==========================================
+// H-CODE ALGORITHM TEST
+// C++ Style Sorting Algorithm
+// ==========================================
+
+// Array simulation using variables (we'll upgrade to real arrays later)
+let a = 64
+let b = 34
+let c = 25
+let d = 12
+let e = 22
+let f = 11
+let g = 90
+
+print("=== UNSORTED ARRAY ===")
+print(a)
+print(b)
+print(c)
+print(d)
+print(e)
+print(f)
+print(g)
+
+// Bubble Sort Algorithm (Manual implementation)
+// Pass 1
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+if b > c:
+    let temp = b
+    let b = c
+    let c = temp
+
+if c > d:
+    let temp = c
+    let c = d
+    let d = temp
+
+if d > e:
+    let temp = d
+    let d = e
+    let e = temp
+
+if e > f:
+    let temp = e
+    let e = f
+    let f = temp
+
+if f > g:
+    let temp = f
+    let f = g
+    let g = temp
+
+// Pass 2
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+if b > c:
+    let temp = b
+    let b = c
+    let c = temp
+
+if c > d:
+    let temp = c
+    let c = d
+    let d = temp
+
+if d > e:
+    let temp = d
+    let d = e
+    let e = temp
+
+if e > f:
+    let temp = e
+    let e = f
+    let f = temp
+
+// Pass 3
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+if b > c:
+    let temp = b
+    let b = c
+    let c = temp
+
+if c > d:
+    let temp = c
+    let c = d
+    let d = temp
+
+if d > e:
+    let temp = d
+    let d = e
+    let e = temp
+
+// Pass 4
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+if b > c:
+    let temp = b
+    let b = c
+    let c = temp
+
+if c > d:
+    let temp = c
+    let c = d
+    let d = temp
+
+// Pass 5
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+if b > c:
+    let temp = b
+    let b = c
+    let c = temp
+
+// Pass 6
+if a > b:
+    let temp = a
+    let a = b
+    let b = temp
+
+print("=== SORTED ARRAY ===")
+print(a)
+print(b)
+print(c)
+print(d)
+print(e)
+print(f)
+print(g)

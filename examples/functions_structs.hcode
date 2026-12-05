@@ -1,0 +1,56 @@
+// ==========================================
+// H-CODE FUNCTIONS + STRUCTS TEST
+// Real Programming Language Features!
+// ==========================================
+
+// Define a reusable function
+func add(a: Int, b: Int) -> Int:
+    return a + b
+
+func multiply(x: Int, y: Int) -> Int:
+    return x * y
+
+// Define a Player struct (like a game character!)
+struct Player:
+    health: Int
+    score: Int
+    level: Int
+
+print("=== FUNCTIONS TEST ===")
+let sum = add(10, 20)
+print("10 + 20 =")
+print(sum)
+
+let product = multiply(5, 6)
+print("5 * 6 =")
+print(product)
+
+print("=== STRUCTS TEST ===")
+// Create a Player instance
+let hero = Player()
+
+// Set struct fields
+hero.health = 100
+hero.score = 0
+hero.level = 1
+
+print("Hero created!")
+print("Health:")
+print(hero.health)
+print("Score:")
+print(hero.score)
+print("Level:")
+print(hero.level)
+
+// Modify struct fields
+hero.score = hero.score + 500
+hero.level = hero.level + 1
+
+print("After scoring:")
+print("New Score:")
+print(hero.score)
+print("New Level:")
+print(hero.level)
+
+print("=== FUNCTIONS + STRUCTS UNLOCKED ===")
+print("You just built real OOP patterns!")

@@ -1,0 +1,18 @@
+// CPU Boost with Assembly
+print("=== CPU BOOST ===")
+
+let x = 100
+let y = 200
+
+// Raw assembly to add them
+asm "mov x0, 100"
+asm "mov x1, 200"
+asm "add x0, x0, x1"
+
+// Memory manipulation
+let ptr = &x
+*ptr = 999
+
+print("Result via pointer:")
+print(*ptr)
+print("=== DONE ===")

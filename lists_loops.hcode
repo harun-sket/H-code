@@ -1,0 +1,37 @@
+// ==========================================
+// H-CODE LISTS + LOOPS TEST
+// The Ultimate Power Combo!
+// ==========================================
+
+// Create a list of scores
+let scores = [100, 250, 75, 500, 300]
+
+print("=== PRINTING SCORES WITH FOR LOOP ===")
+for i in 0..5:
+    print(scores[i])
+
+// Calculate total with a loop
+let total = 0
+for i in 0..5:
+    total = total + scores[i]
+
+print("=== TOTAL SCORE ===")
+print(total)
+
+// While loop - countdown
+let countdown = 5
+print("=== COUNTDOWN ===")
+while countdown > 0:
+    print(countdown)
+    countdown = countdown - 1
+
+print("LIFTOFF!")
+
+// Nested loops - multiplication table
+print("=== MULTIPLICATION TABLE ===")
+for i in 1..4:
+    for j in 1..4:
+        let product = i * j
+        print(product)
+
+print("=== LISTS + LOOPS UNLOCKED ===")

@@ -1,0 +1,29 @@
+// ==========================================
+// H-CODE VECTOR TEST
+// The Math Behind AI!
+// ==========================================
+
+// Create word embeddings (vectors representing meaning)
+let cat = vector(0.2, 0.8, 0.1)
+let dog = vector(0.3, 0.7, 0.2)
+let car = vector(0.9, 0.1, 0.5)
+
+print("=== VECTOR AI TEST ===")
+
+// Cosine similarity - how similar are cat and dog?
+print("Similarity (cat vs dog):")
+print(cat.similarity(dog))
+
+print("Similarity (cat vs car):")
+print(cat.similarity(car))
+
+// Dot product - measures alignment
+print("Dot product (cat dot dog):")
+print(cat.dot(dog))
+
+// Magnitude - vector length
+print("Magnitude of cat:")
+print(cat.magnitude())
+
+print("=== VECTORS UNLOCKED ===")
+print("You just built the math that powers ChatGPT!")
