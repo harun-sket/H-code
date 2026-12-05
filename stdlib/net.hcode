@@ -1,0 +1,9 @@
+// H-code Standard Library: Network Module
+// Provides TCP socket operations via C backend
+
+// These functions are implemented in the C runtime
+// Usage:
+//   let sock = net.connect("example.com", 80)
+//   net.send(sock, "GET / HTTP/1.0\r\n\r\n")
+//   let response = net.recv(sock)
+//   net.close(sock)

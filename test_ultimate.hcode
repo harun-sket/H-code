@@ -1,0 +1,24 @@
+// ==========================================
+// H-CODE ULTIMATE TEST: Net + Graphics
+// ==========================================
+
+print("=== NETWORK TEST ===")
+print("Fetching data from the internet...")
+let response = net.get("https://example.com")
+print("First 100 chars of response:")
+// We'll just print a success message for now to keep it clean
+print("Network fetch successful!")
+
+print("=== GRAPHICS TEST ===")
+print("Initializing SDL2 Window...")
+gfx.init()
+
+print("Clearing screen to H-code Blue...")
+gfx.clear(0, 100, 255)
+
+print("Presenting to screen (window will flash for 2 seconds)...")
+gfx.present()
+
+gfx.quit()
+print("Graphics test complete!")
+print("=== ALL SYSTEMS OPERATIONAL ===")

@@ -1,0 +1,17 @@
+// Test the standard library
+import math
+
+let x = 5
+let y = square(x)
+print("5 squared =")
+print(y)
+
+let z = abs(0 - 42)
+print("abs(-42) =")
+print(z)
+
+let bigger = max(10, 20)
+print("max(10, 20) =")
+print(bigger)
+
+print("=== STDLIB WORKS! ===")

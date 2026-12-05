@@ -1,0 +1,6 @@
+// H-code Standard Library: String Utils
+// Usage: import string
+
+func repeat(text: String, times: Int) -> String:
+    // Will be implemented via C backend
+    return text

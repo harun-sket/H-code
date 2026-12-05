@@ -1,0 +1,12 @@
+// Test error handling
+print("Starting program...")
+
+try:
+    print("Inside try block")
+    throw("Something went wrong!")
+    print("This will not print")
+catch err:
+    print("Caught error:")
+    print(err)
+
+print("Program continues!")

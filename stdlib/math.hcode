@@ -1,0 +1,26 @@
+// H-code Standard Library: Math Module
+// Usage: import math
+
+func square(x: Int) -> Int:
+    return x * x
+
+func cube(x: Int) -> Int:
+    return x * x * x
+
+func abs(x: Int) -> Int:
+    if x < 0:
+        return 0 - x
+    else:
+        return x
+
+func max(a: Int, b: Int) -> Int:
+    if a > b:
+        return a
+    else:
+        return b
+
+func min(a: Int, b: Int) -> Int:
+    if a < b:
+        return a
+    else:
+        return b

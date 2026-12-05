@@ -1,0 +1,11 @@
+output.c
+hcode_app
+*.o
+*.out
+*.exe
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.git/
+.gitignore

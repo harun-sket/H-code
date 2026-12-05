@@ -8,7 +8,7 @@ class Token:
 
 TOKEN_SPEC = [
     ('COMMENT', r'//[^\n]*'),
-    ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram)\b'),
+    ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram|import|try|catch|throw)\b'),
     ('ASM', r'\basm\b'),
     ('TYPE', r'\b(Int|Float|String|Bool)\b'),
     ('ARROW', r'->'), ('GTE', r'>='), ('LTE', r'<='), ('EQ', r'=='), ('NEQ', r'!='),
@@ -50,14 +50,13 @@ def lex(code):
         indent_stack.pop()
     return iter(tokens)
 
-# THE FIX: Map H-code types to C types!
 def map_type(t):
     if t == 'Int': return 'int'
     if t == 'Float': return 'double'
     if t == 'String': return 'char*'
     if t == 'Bool': return 'int'
     if t == 'void': return 'void'
-    return t  # Struct names pass through unchanged
+    return t
 
 class ASTNode: pass
 class NumNode(ASTNode):
@@ -125,9 +124,30 @@ class StructAccessNode(ASTNode):
     def __init__(self, obj, field): self.obj, self.field = obj, field
 class StructAssignNode(ASTNode):
     def __init__(self, obj, field, val): self.obj, self.field, self.val = obj, field, val
+class IfNode(ASTNode):
+    def __init__(self, cond, body, else_body=None): self.cond, self.body, self.else_body = cond, body, else_body
+class FileReadNode(ASTNode):
+    def __init__(self, filename): self.filename = filename
+class FileWriteNode(ASTNode):
+    def __init__(self, filename, content): self.filename, self.content = filename, content
+class ImportNode(ASTNode):
+    def __init__(self, module): self.module = module
+class TryNode(ASTNode):
+    def __init__(self, body, catch_var, catch_body):
+        self.body, self.catch_var, self.catch_body = body, catch_var, catch_body
+class ThrowNode(ASTNode):
+    def __init__(self, expr): self.expr = expr
+class NetGetNode(ASTNode):
+    def __init__(self, url): self.url = url
+class GfxInitNode(ASTNode): pass
+class GfxClearNode(ASTNode):
+    def __init__(self, r, g, b): self.r, self.g, self.b = r, g, b
+class GfxPresentNode(ASTNode): pass
+class GfxQuitNode(ASTNode): pass
 
 struct_names = set()
 func_names = set()
+imported_modules = set()
 
 class Parser:
     def __init__(self, tokens): self.tokens, self.pos = list(tokens), 0
@@ -157,11 +177,15 @@ class Parser:
             if t.value == 'print': return self.print_stmt()
             if t.value == 'for': return self.for_stmt()
             if t.value == 'while': return self.while_stmt()
+            if t.value == 'if': return self.if_stmt()
+            if t.value == 'try': return self.try_stmt()
+            if t.value == 'throw': self.eat('KEYWORD'); return ThrowNode(self.expr())
             if t.value == 'break': self.eat('KEYWORD'); return BreakNode()
             if t.value == 'continue': self.eat('KEYWORD'); return ContinueNode()
             if t.value == 'return': self.eat('KEYWORD'); return ReturnNode(self.expr())
             if t.value == 'func': return self.func_def()
             if t.value == 'struct': return self.struct_def()
+            if t.value == 'import': return self.import_stmt()
         elif t.type == 'ASM':
             return self.asm()
         elif t.type == 'IDENT':
@@ -189,12 +213,32 @@ class Parser:
                 elif prop == 'load':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
                     return RAMLoadNode(n, idx, dim)
+                elif prop == 'read':
+                    self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
+                    return FileReadNode(filename)
+                elif prop == 'write':
+                    self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
+                    return FileWriteNode(filename, content)
+                elif prop == 'get' and n == 'net':
+                    self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
+                    return NetGetNode(url)
+                elif prop == 'init' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxInitNode()
+                elif prop == 'clear' and n == 'gfx':
+                    self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
+                    return GfxClearNode(r, g, b)
+                elif prop == 'present' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxPresentNode()
+                elif prop == 'quit' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxQuitNode()
                 else:
                     if self.cur() and self.cur().type == 'ASSIGN':
                         self.eat('ASSIGN'); return StructAssignNode(n, prop, self.expr())
                     else:
                         return StructAccessNode(n, prop)
-            # THE FIX: Check if it's a struct creation (Player()) vs function call (add())
             if self.cur() and self.cur().type == 'LPAREN':
                 if n in struct_names:
                     self.eat('LPAREN'); self.eat('RPAREN')
@@ -244,6 +288,40 @@ class Parser:
             body.append(self.stmt())
         self.eat('DEDENT')
         return WhileNode(cond, body)
+    def if_stmt(self):
+        self.eat('KEYWORD')
+        cond = self.comparison()
+        self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            body.append(self.stmt())
+        self.eat('DEDENT')
+        else_body = None
+        if self.cur() and self.cur().type == 'KEYWORD' and self.cur().value == 'else':
+            self.eat('KEYWORD'); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+            else_body = []
+            while self.cur() and self.cur().type != 'DEDENT':
+                if self.cur().type == 'NEWLINE': self.pos += 1; continue
+                else_body.append(self.stmt())
+            self.eat('DEDENT')
+        return IfNode(cond, body, else_body)
+    def try_stmt(self):
+        self.eat('KEYWORD'); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            body.append(self.stmt())
+        self.eat('DEDENT')
+        self.eat('KEYWORD')
+        catch_var = self.cur().value; self.eat('IDENT')
+        self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        catch_body = []
+        while self.cur() and self.cur().type != 'DEDENT':
+            if self.cur().type == 'NEWLINE': self.pos += 1; continue
+            catch_body.append(self.stmt())
+        self.eat('DEDENT')
+        return TryNode(body, catch_var, catch_body)
     def asm(self):
         self.eat('ASM'); c = self.cur().value; self.eat('STRING')
         return AsmNode(c)
@@ -276,7 +354,7 @@ class Parser:
     def struct_def(self):
         self.eat('KEYWORD')
         name = self.cur().value; self.eat('IDENT')
-        struct_names.add(name)  # THE FIX: Register struct name!
+        struct_names.add(name)
         self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
         fields = []
         while self.cur() and self.cur().type != 'DEDENT':
@@ -286,6 +364,11 @@ class Parser:
             fields.append((fname, ftype))
         self.eat('DEDENT')
         return StructDefNode(name, fields)
+    def import_stmt(self):
+        self.eat('KEYWORD')
+        module = self.cur().value; self.eat('IDENT')
+        imported_modules.add(module)
+        return ImportNode(module)
     def comparison(self):
         node = self.expr()
         while self.cur() and self.cur().type in ('GT', 'LT', 'EQ', 'NEQ', 'GTE', 'LTE'):
@@ -331,7 +414,6 @@ class Parser:
             return RAMCreateNode(slots)
         if t.type == 'IDENT':
             n = t.value; self.eat('IDENT')
-            # THE FIX: Check struct creation in expressions too
             if self.cur() and self.cur().type == 'LPAREN':
                 if n in struct_names:
                     self.eat('LPAREN'); self.eat('RPAREN')
@@ -363,8 +445,32 @@ class Parser:
                 elif prop == 'load':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
                     return RAMLoadNode(n, idx, dim)
+                elif prop == 'read':
+                    self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
+                    return FileReadNode(filename)
+                elif prop == 'write':
+                    self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
+                    return FileWriteNode(filename, content)
+                elif prop == 'get' and n == 'net':
+                    self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
+                    return NetGetNode(url)
+                elif prop == 'init' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxInitNode()
+                elif prop == 'clear' and n == 'gfx':
+                    self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
+                    return GfxClearNode(r, g, b)
+                elif prop == 'present' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxPresentNode()
+                elif prop == 'quit' and n == 'gfx':
+                    self.eat('LPAREN'); self.eat('RPAREN')
+                    return GfxQuitNode()
                 else:
-                    return StructAccessNode(n, prop)
+                    if self.cur() and self.cur().type == 'ASSIGN':
+                        self.eat('ASSIGN'); return StructAssignNode(n, prop, self.expr())
+                    else:
+                        return StructAccessNode(n, prop)
             if self.cur() and self.cur().type == 'LBRACKET':
                 self.eat('LBRACKET'); idx = self.expr(); self.eat('RBRACKET')
                 return ArrayAccessNode(n, idx)
@@ -404,7 +510,6 @@ def transpile(n, indent=1):
         return f"{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 0] = {transpile(n.v1, 0)};\n{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 1] = {transpile(n.v2, 0)};\n{ind}{n.name}[({transpile(n.idx, 0)} * 3) + 2] = {transpile(n.v3, 0)};"
     if isinstance(n, RAMLoadNode):
         return f"{n.name}[({transpile(n.idx, 0)} * 3) + {transpile(n.dim, 0)}]"
-    # THE FIX: Use map_type for function signatures!
     if isinstance(n, FuncDefNode):
         params = ", ".join([f"{map_type(t)} {p}" for p, t in n.params])
         ret = map_type(n.ret_type)
@@ -415,7 +520,6 @@ def transpile(n, indent=1):
         return f"{n.name}({args})"
     if isinstance(n, ReturnNode):
         return f"{ind}return {transpile(n.expr, 0)};"
-    # THE FIX: Use map_type for struct fields!
     if isinstance(n, StructDefNode):
         fields = "\n".join([f"    {map_type(t)} {f};" for f, t in n.fields])
         return f"typedef struct {{\n{fields}\n}} {n.name};"
@@ -438,11 +542,15 @@ def transpile(n, indent=1):
             return f"{ind}double {n.n}[{size}] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}}; int {n.n}_size = {size};"
         if isinstance(n.e, RAMCreateNode):
             return f"{ind}double* {n.n} = (double*)calloc({transpile(n.e.slots, 0)} * 3, sizeof(double));"
-        # THE FIX: Struct variable declaration!
         if isinstance(n.e, StructCreateNode):
             return f"{ind}{n.e.name} {n.n} = {{0}};"
         if isinstance(n.e, ArrayLiteralNode):
             return f"{ind}int {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
+        if isinstance(n.e, FileReadNode):
+            return f"{ind}char* {n.n} = file_read({transpile(n.e.filename, 0)});"
+        # THE FIX: Handle net.get() returning a char*!
+        if isinstance(n.e, NetGetNode):
+            return f"{ind}char* {n.n} = net_get({transpile(n.e.url, 0)});"
         ct = "int*" if isinstance(n.e, AddrNode) else ("double" if isinstance(n.e, NumNode) and isinstance(n.e.v, float) else "int")
         return f"{ind}{ct} {n.n} = {transpile(n.e, 0)};"
     if isinstance(n, AssignNode): return f"{ind}{n.n} = {transpile(n.e, 0)};"
@@ -455,7 +563,9 @@ def transpile(n, indent=1):
         inner = transpile(n.e, 0)
         if isinstance(n.e, StrNode): return f'{ind}printf("{inner[1:-1]}\\n");'
         if isinstance(n.e, (VectorOpNode, RAMLoadNode)): return f'{ind}printf("%f\\n", {inner});'
+        if isinstance(n.e, FileReadNode): return f'{ind}printf("%s\\n", {inner});'
         if isinstance(n.e, FuncCallNode): return f'{ind}printf("%d\\n", {inner});'
+        if isinstance(n.e, NetGetNode): return f'{ind}printf("%s\\n", {inner});'
         return f'{ind}printf("%d\\n", {inner});'
     if isinstance(n, ForNode):
         if isinstance(n.iter, RangeNode):
@@ -465,10 +575,80 @@ def transpile(n, indent=1):
     if isinstance(n, WhileNode):
         body = "\n".join([transpile(s, indent + 1) for s in n.body])
         return f"{ind}while ({transpile(n.cond, 0)}) {{\n{body}\n{ind}}}"
+    if isinstance(n, IfNode):
+        cond = transpile(n.cond, 0)
+        body = "\n".join([transpile(s, indent + 1) for s in n.body])
+        if n.else_body:
+            else_block = "\n".join([transpile(s, indent + 1) for s in n.else_body])
+            return f"{ind}if ({cond}) {{\n{body}\n{ind}}} else {{\n{else_block}\n{ind}}}"
+        return f"{ind}if ({cond}) {{\n{body}\n{ind}}}"
+    if isinstance(n, TryNode):
+        body = "\n".join([transpile(s, indent + 1) for s in n.body])
+        catch_body = "\n".join([transpile(s, indent + 1) for s in n.catch_body])
+        catch_body = catch_body.replace(f'printf("%d\\n", {n.catch_var});', f'printf("%s\\n", {n.catch_var});')
+        return f"""{ind}{{
+{ind}    if (setjmp(_hcode_env) == 0) {{
+{body}
+{ind}    }} else {{
+{ind}        const char* {n.catch_var} = hcode_exception_msg;
+{catch_body}
+{ind}    }}
+{ind}}}"""
+    if isinstance(n, ThrowNode):
+        return f"{ind}hcode_throw({transpile(n.expr, 0)});"
+    if isinstance(n, FileReadNode):
+        return f"file_read({transpile(n.filename, 0)})"
+    if isinstance(n, FileWriteNode):
+        return f"{ind}file_write({transpile(n.filename, 0)}, {transpile(n.content, 0)});"
+    if isinstance(n, NetGetNode):
+        return f"net_get({transpile(n.url, 0)})"
+    if isinstance(n, GfxInitNode):
+        return f"{ind}gfx_init();"
+    if isinstance(n, GfxClearNode):
+        return f"{ind}gfx_clear({transpile(n.r, 0)}, {transpile(n.g, 0)}, {transpile(n.b, 0)});"
+    if isinstance(n, GfxPresentNode):
+        return f"{ind}gfx_present();"
+    if isinstance(n, GfxQuitNode):
+        return f"{ind}gfx_quit();"
     if isinstance(n, BreakNode): return f"{ind}break;"
     if isinstance(n, ContinueNode): return f"{ind}continue;"
     if isinstance(n, RangeNode): return f"range({transpile(n.start, 0)}, {transpile(n.end, 0)})"
+    if isinstance(n, ImportNode): return f"// Import: {n.module}"
     return ""
+
+def load_stdlib(module_name):
+    stdlib_paths = [
+        f"stdlib/{module_name}.hcode",
+        f"~/hcode/stdlib/{module_name}.hcode",
+        f"{os.path.dirname(os.path.abspath(__file__))}/stdlib/{module_name}.hcode",
+    ]
+    for path in stdlib_paths:
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                return f.read()
+    return None
+
+def preprocess_imports(source, base_dir="."):
+    lines = source.split('\n')
+    result = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('import '):
+            module = stripped[7:].strip()
+            module_code = load_stdlib(module)
+            if module_code is None:
+                local_path = os.path.join(base_dir, f"{module}.hcode")
+                if os.path.exists(local_path):
+                    with open(local_path, 'r') as f:
+                        module_code = f.read()
+            if module_code:
+                module_code = preprocess_imports(module_code, base_dir)
+                result.append(module_code)
+            else:
+                result.append(f"// WARNING: Module '{module}' not found")
+        else:
+            result.append(line)
+    return '\n'.join(result)
 
 if len(sys.argv) < 2:
     print("Usage: python hcode_compiler.py <file.hcode>"); sys.exit(1)
@@ -477,12 +657,18 @@ filename = sys.argv[1]
 print(f"👑 COMPILING {filename}... 👑\n")
 with open(filename, 'r') as f: hcode_source = f.read()
 
-list_vars.clear(); struct_names.clear(); func_names.clear()
+base_dir = os.path.dirname(os.path.abspath(filename))
+hcode_source = preprocess_imports(hcode_source, base_dir)
+
+list_vars.clear(); struct_names.clear(); func_names.clear(); imported_modules.clear()
 ast = Parser(lex(hcode_source)).parse()
 
 c_code = """#include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <string.h>
+#include <setjmp.h>
+#include <SDL2/SDL.h>
 
 typedef struct { int* data; int size; int capacity; } ListInt;
 void list_push(ListInt* list, int value) {
@@ -496,17 +682,101 @@ double vec_dot(double* a, double* b) { double s=0; for(int i=0;i<3;i++) s+=a[i]*
 double vec_magnitude(double* v) { double s=0; for(int i=0;i<3;i++) s+=v[i]*v[i]; return sqrt(s); }
 double vec_similarity(double* a, double* b) { return vec_dot(a, b) / (vec_magnitude(a) * vec_magnitude(b)); }
 
+char* file_read(const char* filename) {
+    FILE* f = fopen(filename, "r");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    rewind(f);
+    char* buffer = (char*)malloc(size + 1);
+    fread(buffer, 1, size, f);
+    buffer[size] = '\\0';
+    fclose(f);
+    return buffer;
+}
+
+void file_write(const char* filename, const char* content) {
+    FILE* f = fopen(filename, "w");
+    if (f) {
+        fputs(content, f);
+        fclose(f);
+    }
+}
+
+typedef jmp_buf hcode_jmp_buf;
+static hcode_jmp_buf _hcode_env;
+static const char* hcode_exception_msg = "";
+
+void hcode_throw(const char* msg) {
+    hcode_exception_msg = msg;
+    longjmp(_hcode_env, 1);
+}
+
+char* net_get(const char* url) {
+    char cmd[512];
+    snprintf(cmd, sizeof(cmd), "curl -s '%s'", url);
+    FILE* fp = popen(cmd, "r");
+    if (!fp) return "Error: Could not execute curl";
+    char* buffer = (char*)malloc(4096);
+    if (fread(buffer, 1, 4095, fp) > 0) {
+        buffer[4095] = '\\0';
+    } else {
+        buffer[0] = '\\0';
+    }
+    pclose(fp);
+    return buffer;
+}
+
+static SDL_Window* hcode_window = NULL;
+static SDL_Renderer* hcode_renderer = NULL;
+
+void gfx_init() {
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+        printf("SDL Init Error: %s\\n", SDL_GetError());
+        return;
+    }
+    hcode_window = SDL_CreateWindow("H-code Graphics", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 800, 600, SDL_WINDOW_SHOWN);
+    hcode_renderer = SDL_CreateRenderer(hcode_window, -1, SDL_RENDERER_ACCELERATED);
+}
+
+void gfx_clear(int r, int g, int b) {
+    if (hcode_renderer) {
+        SDL_SetRenderDrawColor(hcode_renderer, r, g, b, 255);
+        SDL_RenderClear(hcode_renderer);
+    }
+}
+
+void gfx_present() {
+    if (hcode_renderer) {
+        SDL_RenderPresent(hcode_renderer);
+        SDL_Delay(2000);
+    }
+}
+
+void gfx_quit() {
+    if (hcode_renderer) SDL_DestroyRenderer(hcode_renderer);
+    if (hcode_window) SDL_DestroyWindow(hcode_window);
+    SDL_Quit();
+}
+
 """
+
+top_level = []
+main_code = []
 for node in ast:
     if isinstance(node, (FuncDefNode, StructDefNode)):
-        c_code += transpile(node) + "\n\n"
+        top_level.append(node)
+    elif not isinstance(node, ImportNode):
+        main_code.append(node)
+
+for node in top_level:
+    c_code += transpile(node) + "\n\n"
 
 c_code += "int main() {\n"
-for node in ast:
-    if not isinstance(node, (FuncDefNode, StructDefNode)):
-        c_code += transpile(node) + "\n"
+for node in main_code:
+    c_code += transpile(node) + "\n"
 c_code += "    return 0;\n}\n"
 
 with open("output.c", "w") as f: f.write(c_code)
 print("--- COMPILING & RUNNING MACHINE CODE ---")
-os.system("clang output.c -o hcode_app -lm && ./hcode_app")
+os.system("clang output.c -o hcode_app -lm -lSDL2 && ./hcode_app")

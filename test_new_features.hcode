@@ -1,0 +1,18 @@
+// Test if/else
+let health = 50
+
+if health > 0:
+    print("Player is alive!")
+else:
+    print("Game over!")
+
+// Test file write
+file.write("test.txt", "Hello from H-code!")
+print("File written!")
+
+// Test file read
+let content = file.read("test.txt")
+print("File content:")
+print(content)
+
+print("=== ALL NEW FEATURES WORK! ===")

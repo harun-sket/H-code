@@ -1,0 +1,40 @@
+{
+  "name": "hcode-lang",
+  "version": "1.0.0",
+  "description": "An experimental systems programming language with Python-like syntax, C backend, pointers, inline assembly, vectors, and fast RAM.",
+  "main": "cli.js",
+  "bin": {
+    "hcode": "./cli.js"
+  },
+  "scripts": {
+    "test": "python hcode_compiler.py examples/functions_structs.hcode"
+  },
+  "keywords": [
+    "programming-language",
+    "compiler",
+    "systems-programming",
+    "hcode",
+    "hynaweb",
+    "transpiler",
+    "c-backend",
+    "ai",
+    "vectors"
+  ],
+  "author": "HYNAWEB",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/harun-sket/H-code.git"
+  },
+  "files": [
+    "hcode_compiler.py",
+    "cli.js",
+    "stdlib/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}
