@@ -1,0 +1,41 @@
+import math
+
+func calculate_average(data: Int[], length: Int) -> Int:
+    let sum = 0
+    for i in 0..length:
+        sum = sum + data[i]
+    return sum / length
+
+func count_above_threshold(data: Int[], length: Int, threshold: Int) -> Int:
+    let count = 0
+    for i in 0..length:
+        if data[i] > threshold:
+            count = count + 1
+    return count
+
+let temps = [72, 75, 80, 85, 78, 71, 69]
+let days = 7
+
+print("=== H-CODE DATA PROCESSOR ===")
+print("Dataset: 7 days of temperatures")
+
+let max_temp = temps[0]
+let min_temp = temps[0]
+for i in 1..7:
+    max_temp = math.max(max_temp, temps[i])
+    min_temp = math.min(min_temp, temps[i])
+
+print("Maximum Temperature:")
+print(max_temp)
+print("Minimum Temperature:")
+print(min_temp)
+
+let avg = calculate_average(temps, days)
+print("Average Temperature:")
+print(avg)
+
+let hot_days = count_above_threshold(temps, days, 75)
+print("Days above 75 degrees:")
+print(hot_days)
+
+print("=== PROCESSING COMPLETE ===")

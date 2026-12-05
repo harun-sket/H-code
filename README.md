@@ -188,11 +188,11 @@ H-code currently allows raw pointers, inline assembly, and manual memory pattern
 
 ---
 
-## License
+## License & Usage
 
 Copyright (c) 2026 HYNAWEB.  
 All rights reserved.
 
 This is proprietary software. No permission is granted to use, copy, modify, distribute, sublicense, sell, or commercialize H-code without explicit written permission from HYNAWEB.
 
-See `LICENSE` for details.
+This is proprietary software. You are free to use the compiler and write your own .hcode files, but modifying or reverse-engineering the compiler is strictly prohibited. See `LICENSE` for full terms.

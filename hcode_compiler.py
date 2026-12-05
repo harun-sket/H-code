@@ -10,9 +10,9 @@ TOKEN_SPEC = [
     ('COMMENT', r'//[^\n]*'),
     ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram|import|try|catch|throw)\b'),
     ('ASM', r'\basm\b'),
-    ('TYPE', r'\b(Int|Float|String|Bool)\b'),
-    ('ARROW', r'->'), ('GTE', r'>='), ('LTE', r'<='), ('EQ', r'=='), ('NEQ', r'!='),
-    ('GT', r'>'), ('LT', r'<'), ('DOT', r'\.'), ('DOTDOT', r'\.\.'),
+    ('TYPE', r'\b(Int|Float|String|Bool)\b(\[\])?'),
+    ('DOTDOT', r'\.\.'), ('ARROW', r'->'), ('GTE', r'>='), ('LTE', r'<='), ('EQ', r'=='), ('NEQ', r'!='),
+    ('GT', r'>'), ('LT', r'<'), ('DOT', r'\.'),
     ('STAR', r'\*'), ('AMP', r'&'), ('ASSIGN', r'='),
     ('PLUS', r'\+'), ('MINUS', r'-'), ('SLASH', r'/'), ('COLON', r':'),
     ('COMMA', r','), ('LPAREN', r'\('), ('RPAREN', r'\)'),
@@ -51,6 +51,10 @@ def lex(code):
     return iter(tokens)
 
 def map_type(t):
+    if t == 'Int[]': return 'int*'
+    if t == 'Float[]': return 'double*'
+    if t == 'String[]': return 'char**'
+    if t == 'Bool[]': return 'int*'
     if t == 'Int': return 'int'
     if t == 'Float': return 'double'
     if t == 'String': return 'char*'
@@ -193,52 +197,60 @@ class Parser:
             if self.cur() and self.cur().type == 'DOT':
                 self.eat('DOT')
                 prop = self.cur().value; self.eat('IDENT')
-                if prop == 'push':
-                    self.eat('LPAREN'); val = self.expr(); self.eat('RPAREN')
-                    return ListPushNode(n, val)
-                elif prop == 'len':
-                    return ListLenNode(n)
+                
+                if prop == 'len': 
+                    node = ListLenNode(n)
                 elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
                     if prop == 'magnitude':
                         if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
-                        return VectorOpNode(n, prop)
+                        node = VectorOpNode(n, prop)
                     else:
                         self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
-                        return VectorOpNode(n, prop, arg)
+                        node = VectorOpNode(n, prop, arg)
                 elif prop == 'store':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
                     v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
                     self.eat('RPAREN')
-                    return RAMStoreNode(n, idx, v1, v2, v3)
+                    node = RAMStoreNode(n, idx, v1, v2, v3)
                 elif prop == 'load':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
-                    return RAMLoadNode(n, idx, dim)
+                    node = RAMLoadNode(n, idx, dim)
                 elif prop == 'read':
                     self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
-                    return FileReadNode(filename)
+                    node = FileReadNode(filename)
                 elif prop == 'write':
                     self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
-                    return FileWriteNode(filename, content)
+                    node = FileWriteNode(filename, content)
                 elif prop == 'get' and n == 'net':
                     self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
-                    return NetGetNode(url)
+                    node = NetGetNode(url)
                 elif prop == 'init' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxInitNode()
+                    node = GfxInitNode()
                 elif prop == 'clear' and n == 'gfx':
                     self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
-                    return GfxClearNode(r, g, b)
+                    node = GfxClearNode(r, g, b)
                 elif prop == 'present' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxPresentNode()
+                    node = GfxPresentNode()
                 elif prop == 'quit' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxQuitNode()
+                    node = GfxQuitNode()
                 else:
-                    if self.cur() and self.cur().type == 'ASSIGN':
-                        self.eat('ASSIGN'); return StructAssignNode(n, prop, self.expr())
-                    else:
-                        return StructAccessNode(n, prop)
+                    node = StructAccessNode(n, prop)
+                
+                if self.cur() and self.cur().type == 'LPAREN':
+                    self.eat('LPAREN')
+                    args = []
+                    if self.cur() and self.cur().type != 'RPAREN':
+                        args.append(self.expr())
+                        while self.cur() and self.cur().type == 'COMMA':
+                            self.eat('COMMA'); args.append(self.expr())
+                    self.eat('RPAREN')
+                    return FuncCallNode(node, args)
+                
+                return node
+                
             if self.cur() and self.cur().type == 'LPAREN':
                 if n in struct_names:
                     self.eat('LPAREN'); self.eat('RPAREN')
@@ -429,48 +441,58 @@ class Parser:
             if self.cur() and self.cur().type == 'DOT':
                 self.eat('DOT')
                 prop = self.cur().value; self.eat('IDENT')
-                if prop == 'len': return ListLenNode(n)
+                if prop == 'len': 
+                    node = ListLenNode(n)
                 elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
                     if prop == 'magnitude':
                         if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
-                        return VectorOpNode(n, prop)
+                        node = VectorOpNode(n, prop)
                     else:
                         self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
-                        return VectorOpNode(n, prop, arg)
+                        node = VectorOpNode(n, prop, arg)
                 elif prop == 'store':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
                     v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
                     self.eat('RPAREN')
-                    return RAMStoreNode(n, idx, v1, v2, v3)
+                    node = RAMStoreNode(n, idx, v1, v2, v3)
                 elif prop == 'load':
                     self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
-                    return RAMLoadNode(n, idx, dim)
+                    node = RAMLoadNode(n, idx, dim)
                 elif prop == 'read':
                     self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
-                    return FileReadNode(filename)
+                    node = FileReadNode(filename)
                 elif prop == 'write':
                     self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
-                    return FileWriteNode(filename, content)
+                    node = FileWriteNode(filename, content)
                 elif prop == 'get' and n == 'net':
                     self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
-                    return NetGetNode(url)
+                    node = NetGetNode(url)
                 elif prop == 'init' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxInitNode()
+                    node = GfxInitNode()
                 elif prop == 'clear' and n == 'gfx':
                     self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
-                    return GfxClearNode(r, g, b)
+                    node = GfxClearNode(r, g, b)
                 elif prop == 'present' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxPresentNode()
+                    node = GfxPresentNode()
                 elif prop == 'quit' and n == 'gfx':
                     self.eat('LPAREN'); self.eat('RPAREN')
-                    return GfxQuitNode()
+                    node = GfxQuitNode()
                 else:
-                    if self.cur() and self.cur().type == 'ASSIGN':
-                        self.eat('ASSIGN'); return StructAssignNode(n, prop, self.expr())
-                    else:
-                        return StructAccessNode(n, prop)
+                    node = StructAccessNode(n, prop)
+                
+                if self.cur() and self.cur().type == 'LPAREN':
+                    self.eat('LPAREN')
+                    args = []
+                    if self.cur() and self.cur().type != 'RPAREN':
+                        args.append(self.expr())
+                        while self.cur() and self.cur().type == 'COMMA':
+                            self.eat('COMMA'); args.append(self.expr())
+                    self.eat('RPAREN')
+                    return FuncCallNode(node, args)
+                
+                return node
             if self.cur() and self.cur().type == 'LBRACKET':
                 self.eat('LBRACKET'); idx = self.expr(); self.eat('RBRACKET')
                 return ArrayAccessNode(n, idx)
@@ -516,8 +538,13 @@ def transpile(n, indent=1):
         body = "\n".join([transpile(s, 1) for s in n.body])
         return f"{ret} {n.name}({params}) {{\n{body}\n}}"
     if isinstance(n, FuncCallNode):
+        # Strip module prefix for imported functions
+        if isinstance(n.name, StructAccessNode):
+            func_name = n.name.field  # Just use the function name, not module.func
+        else:
+            func_name = n.name
         args = ", ".join([transpile(a, 0) for a in n.args])
-        return f"{n.name}({args})"
+        return f"{func_name}({args})"
     if isinstance(n, ReturnNode):
         return f"{ind}return {transpile(n.expr, 0)};"
     if isinstance(n, StructDefNode):
@@ -548,7 +575,6 @@ def transpile(n, indent=1):
             return f"{ind}int {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
         if isinstance(n.e, FileReadNode):
             return f"{ind}char* {n.n} = file_read({transpile(n.e.filename, 0)});"
-        # THE FIX: Handle net.get() returning a char*!
         if isinstance(n.e, NetGetNode):
             return f"{ind}char* {n.n} = net_get({transpile(n.e.url, 0)});"
         ct = "int*" if isinstance(n.e, AddrNode) else ("double" if isinstance(n.e, NumNode) and isinstance(n.e.v, float) else "int")
@@ -654,7 +680,7 @@ if len(sys.argv) < 2:
     print("Usage: python hcode_compiler.py <file.hcode>"); sys.exit(1)
 
 filename = sys.argv[1]
-print(f"👑 COMPILING {filename}... 👑\n")
+# Silent compilation
 with open(filename, 'r') as f: hcode_source = f.read()
 
 base_dir = os.path.dirname(os.path.abspath(filename))
@@ -778,5 +804,5 @@ for node in main_code:
 c_code += "    return 0;\n}\n"
 
 with open("output.c", "w") as f: f.write(c_code)
-print("--- COMPILING & RUNNING MACHINE CODE ---")
-os.system("clang output.c -o hcode_app -lm -lSDL2 && ./hcode_app")
+# Silent execution
+os.system("clang output.c -o hcode_app -lm -lSDL2 2>&1 && ./hcode_app")

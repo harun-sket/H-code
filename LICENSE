@@ -1,24 +1,30 @@
-H-code Proprietary License
+HYNAWEB H-code Usage License
 
-Copyright (c) 2026 HYNAWEB.
-All rights reserved.
+Copyright (c) 2026 HYNAWEB. All rights reserved.
 
-H-code, including its compiler, source code, documentation, examples, syntax design,
-and related materials, is the proprietary property of HYNAWEB.
+1. GRANT OF LICENSE
+HYNAWEB grants you a non-exclusive, non-transferable, royalty-free license to 
+use the H-code compiler (via npm or pre-compiled binaries) and to write, compile, 
+and execute your own ".hcode" source files for any purpose, including commercial use.
 
-No permission is granted to any person or organization to use, copy, modify, merge,
-publish, distribute, sublicense, sell, host, commercialize, or create derivative works
-from this software or its documentation without explicit prior written permission
-from HYNAWEB.
+2. RESTRICTIONS
+You are strictly prohibited from:
+- Modifying, altering, or creating derivative works of the H-code compiler source 
+  code (including but not limited to hcode_compiler.py, cli.js, and stdlib/).
+- Reverse engineering, decompiling, or disassembling the H-code compiler.
+- Redistributing, selling, or hosting the H-code compiler itself. 
+  (You may only distribute your own original .hcode scripts).
+- Removing or altering any copyright or proprietary notices.
 
-Viewing this repository on GitHub does not grant any license or ownership rights.
-Any permissions related to GitHub platform functionality are subject to GitHub's
-Terms of Service, but no additional rights are granted by HYNAWEB.
+3. OWNERSHIP
+You retain full and exclusive ownership of any ".hcode" files, applications, or 
+projects you create using the H-code compiler. HYNAWEB claims no ownership over 
+your code.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
-INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL HYNAWEB OR THE AUTHORS
-BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS
-SOFTWARE.
+4. DISCLAIMER
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, 
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A 
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL HYNAWEB BE LIABLE FOR 
+ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.
 
-For permission requests, contact HYNAWEB.
+For licensing inquiries, contact HYNAWEB.
