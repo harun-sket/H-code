@@ -1,0 +1,13 @@
+KEY:let
+ID:x
+SYM:=
+NUM:42
+KEY:if
+ID:x
+SYM:>
+NUM:10
+SYM::
+KEY:print
+SYM:(
+ID:x
+SYM:)

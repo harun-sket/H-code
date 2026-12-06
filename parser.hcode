@@ -1,0 +1,60 @@
+let code = file.read("tokens.txt")
+let n = str.len(code)
+let i = 0
+
+print("(Program")
+
+while i < n:
+    let token = ""
+    let c = str.char_at(code, i)
+    
+    while i < n and c != 10:
+        token = str.concat(token, str.from_char(c))
+        i = i + 1
+        if i < n:
+            c = str.char_at(code, i)
+    
+    if i < n and c == 10:
+        i = i + 1
+
+    let t_len = str.len(token)
+    if t_len > 0:
+        let first_c = str.char_at(token, 0)
+        
+        if first_c == 78:
+            let val = ""
+            let j = 4
+            while j < t_len:
+                val = str.concat(val, str.from_char(str.char_at(token, j)))
+                j = j + 1
+            print(str.concat("  (Number ", val))
+            print("  )")
+        else:
+            if first_c == 75:
+                let val = ""
+                let j = 4
+                while j < t_len:
+                    val = str.concat(val, str.from_char(str.char_at(token, j)))
+                    j = j + 1
+                print(str.concat("  (Keyword ", val))
+                print("  )")
+            else:
+                if first_c == 73:
+                    let val = ""
+                    let j = 3
+                    while j < t_len:
+                        val = str.concat(val, str.from_char(str.char_at(token, j)))
+                        j = j + 1
+                    print(str.concat("  (Identifier ", val))
+                    print("  )")
+                else:
+                    if first_c == 83:
+                        let val = ""
+                        let j = 4
+                        while j < t_len:
+                            val = str.concat(val, str.from_char(str.char_at(token, j)))
+                            j = j + 1
+                        print(str.concat("  (Symbol ", val))
+                        print("  )")
+
+print(")")
