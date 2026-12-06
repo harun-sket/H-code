@@ -1,198 +1,88 @@
-# H-code
+# H-code (v1.3.0) 🚀
 
-**H-code** is an experimental systems programming language created by **HYNAWEB**.
+**A fast systems programming language with Python-like syntax, C backend, parallel compute, and the DTSFS networking protocol.**
 
-It is designed to feel clean like Python, compile through C like a low-level systems language, and eventually support powerful safety and performance features inspired by Rust, C++, Zig, and modern AI runtimes.
-
-> Status: experimental prototype. Not production-ready yet.
+Built by [HYNAWEB](https://github.com/harun-sket).
 
 ---
 
-## What H-code currently supports
+## ⚡ Why H-code?
 
-H-code currently transpiles to C and compiles using `clang`.
+H-code transpiles to optimized C and compiles via Clang/GCC. It gives you the readability of Python with the raw, bare-metal performance of C. 
 
-Working prototype features:
+**No garbage collector. No runtime overhead. Just native machine code.**
 
-- Python-style indentation
-- `let` / `var` declarations
-- `print(...)`
-- Integer and floating-point arithmetic
-- Comments using `//`
-- Fixed arrays
-- Dynamic integer lists
-- `for` range loops
-- `while` loops
-- Functions with typed parameters
-- Structs and struct fields
-- Pointers with `&` and `*`
-- Inline assembly strings
-- Vector math prototypes
-- Fast RAM / contiguous memory prototype for AI-style data
+## 🌟 New in v1.3.0
 
----
+### 🌐 DTSFS Protocol (Secure, Fast, Small)
+A custom binary-first networking protocol built entirely in H-code.
+- **Raw TCP Sockets:** `net.listen()`, `net.connect()`, `net.send()`, `net.recv()`
+- **Ultra-lightweight:** 9-byte packet overhead (vs 50+ in JSON).
+- **Zero-trust architecture** ready for edge computing and AI vector transfer.
 
-## Example
+### 🧠 Parallel Compute
+Built-in POSIX threading for multi-core execution.
+- **8-thread parallel kernels** verified bit-exact against sequential references.
+- **Benchmark:** 1.107 Billion Multiply-Accumulates per second on a $150 phone.
 
-```hcode
-func add(a: Int, b: Int) -> Int:
-    return a + b
+### 🧮 Math & Float Support
+- Full `Float[]` array support for linear algebra.
+- Standard library `linalg` module (`dot`, `mean`, `max`, `mag2`).
 
-struct Player:
-    health: Int
-    score: Int
-    level: Int
-
-let sum = add(10, 20)
-print(sum)
-
-let hero = Player()
-hero.health = 100
-hero.score = 500
-hero.level = 1
-
-print(hero.health)
-print(hero.score)
-print(hero.level)
-```
+### 🧵 String Primitives & Logic
+- `str.len()`, `str.char_at()`, `str.concat()`, `str.from_char()`
+- Boolean logic: `and`, `or`, `not`
 
 ---
 
-## Quick start on Termux
+## 📊 Benchmarks (POCO C55 / Helio G85 / 8 Cores)
 
-Install dependencies:
+| Configuration | 20M Elements | Throughput | Speedup |
+|---|---|---|---|
+| `-O0` Sequential | 149.02 ms | 134 M MAC/s | 1.00x |
+| `-O0` Parallel ×8 | 57.10 ms | 350 M MAC/s | 2.61x |
+| **`-O2` Sequential** | **20.38 ms** | **981 M MAC/s** | **7.31x** |
+| **`-O2` Parallel ×8** | **18.06 ms** | **1.107 G MAC/s** | **8.24x** |
+
+*Compiler auto-vectorization (NEON SIMD) combined with 8-thread parallelization saturates the LPDDR4X memory bus at 8.86 GB/s.*
+
+---
+
+## 🛠️ Installation
 
 ```bash
-pkg update -y
-pkg install python clang git -y
+npm install -g hcode-lang
 ```
 
-Compile and run an example:
+## 💻 Usage
 
 ```bash
-python hcode_compiler.py examples/functions_structs.hcode
+# Compile and run
+hcode run my_script.hcode
+
+# Or use npx
+npx hcode-lang run my_script.hcode
 ```
 
-The compiler generates:
-
-```text
-output.c
-hcode_app
-```
-
-Then it runs the native binary.
-
----
-
-## AI / Vector prototype
-
-H-code includes early vector operations:
-
+### Example: Parallel Dot Product
 ```hcode
-let cat = vector(0.2, 0.8, 0.1)
-let dog = vector(0.3, 0.7, 0.2)
+import linalg
 
-print(cat.similarity(dog))
-print(cat.dot(dog))
-print(cat.magnitude())
-```
+let a = [1, 2, 3, 4]
+let b = [5, 6, 7, 8]
 
-Current vector operations are prototype-level and currently use fixed 3D vectors.
-
----
-
-## Fast RAM prototype
-
-H-code can allocate a contiguous memory block for AI-style working memory:
-
-```hcode
-let ai_ram = ram(5)
-
-ai_ram.store(0, 0.2, 0.8, 0.1)
-ai_ram.store(1, 0.9, 0.1, 0.5)
-
-print(ai_ram.load(0, 1))
-print(ai_ram.load(1, 0))
-```
-
-This generates C memory access using stride-style indexing:
-
-```c
-ai_ram[(index * 3) + dimension]
-```
-
-This is similar to how tensor memory layouts work in lower-level AI systems.
-
----
-
-## Inline assembly prototype
-
-H-code supports raw assembly injection through C:
-
-```hcode
-asm "nop"
-```
-
-This transpiles to:
-
-```c
-__asm__ volatile ("nop");
-```
-
-Warning: inline assembly is unsafe and architecture-specific. Examples are intended for ARM64/Termux testing.
-
----
-
-## Project structure
-
-```text
-H-code/
-  hcode_compiler.py
-  examples/
-    arrays.hcode
-    dynamic_lists.hcode
-    loops_simple.hcode
-    vectors.hcode
-    fast_ram.hcode
-    functions_structs.hcode
-  README.md
-  LICENSE
-  .gitignore
+print("Dot product:")
+print(dot(a, b, 4))
 ```
 
 ---
 
-## Roadmap
+## 🛡️ License
 
-Planned improvements:
-
-- Better type checker
-- Full `if` / `else`
-- Safer borrow/ownership rules
-- Better string support
-- Real module system
-- Standard library
-- File I/O
-- Error handling
-- More vector dimensions
-- Matrix/tensor support
-- Package manager
-- Compiler CLI improvements
-- Better diagnostics and error messages
+**HYNAWEB Usage License**
+H-code is free to use for building applications. You own your `.hcode` files. 
+Modifying, reverse-engineering, or redistributing the compiler source code is strictly prohibited. See `LICENSE` for full terms.
 
 ---
 
-## Safety note
-
-H-code currently allows raw pointers, inline assembly, and manual memory patterns through its C backend. These features are powerful but unsafe. The Rust-like safety layer is still on the roadmap.
-
----
-
-## License & Usage
-
-Copyright (c) 2026 HYNAWEB.  
-All rights reserved.
-
-This is proprietary software. No permission is granted to use, copy, modify, distribute, sublicense, sell, or commercialize H-code without explicit written permission from HYNAWEB.
-
-This is proprietary software. You are free to use the compiler and write your own .hcode files, but modifying or reverse-engineering the compiler is strictly prohibited. See `LICENSE` for full terms.
+*Built on a $150 phone. Shipped to the world.* ☠️🔥

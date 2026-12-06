@@ -1,0 +1,10 @@
+import linalg
+
+let fa = [1.0, 2.5, 3.0, 4.5]
+let fb = [0.5, 1.0, 1.5, 2.0]
+
+print("=== Float Linear Algebra ===")
+print("dot_f =")
+print(dot_f(fa, fb, 4))
+print("mean_f =")
+print(mean_f(fa, 4))

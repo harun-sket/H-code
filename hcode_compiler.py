@@ -8,7 +8,7 @@ class Token:
 
 TOKEN_SPEC = [
     ('COMMENT', r'//[^\n]*'),
-    ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram|import|try|catch|throw)\b'),
+    ('KEYWORD', r'\b(func|let|var|borrow|own|struct|methods|if|else|return|self|print|for|in|while|break|continue|list|vector|ram|import|try|catch|throw|and|or|not)\b'),
     ('ASM', r'\basm\b'),
     ('TYPE', r'\b(Int|Float|String|Bool)\b(\[\])?'),
     ('DOTDOT', r'\.\.'), ('ARROW', r'->'), ('GTE', r'>='), ('LTE', r'<='), ('EQ', r'=='), ('NEQ', r'!='),
@@ -79,6 +79,12 @@ class AddrNode(ASTNode):
     def __init__(self, n): self.n = n
 class DerefNode(ASTNode):
     def __init__(self, n): self.n = n
+
+class LogicalOpNode(ASTNode):
+    def __init__(self, l, op, r): self.l, self.op, self.r = l, op, r
+class NotNode(ASTNode):
+    def __init__(self, expr): self.expr = expr
+
 class BinOpNode(ASTNode):
     def __init__(self, l, op, r): self.l, self.op, self.r = l, op, r
 class AsmNode(ASTNode):
@@ -250,8 +256,20 @@ class Parser:
         if prop == 'push':
             self.eat('LPAREN'); val = self.expr(); self.eat('RPAREN')
             return ListPushNode(n, val)
+        elif prop == 'len' and n == 'str':
+            self.eat('LPAREN'); s = self.expr(); self.eat('RPAREN')
+            return FuncCallNode('str_len', [s])
         elif prop == 'len':
             return ListLenNode(n)
+        elif prop == 'char_at' and n == 'str':
+            self.eat('LPAREN'); s = self.expr(); self.eat('COMMA'); i = self.expr(); self.eat('RPAREN')
+            return FuncCallNode('str_char_at', [s, i])
+        elif prop == 'from_char' and n == 'str':
+                    self.eat('LPAREN'); c = self.expr(); self.eat('RPAREN')
+                    return FuncCallNode('str_from_char', [c])
+                elif prop == 'concat' and n == 'str':
+            self.eat('LPAREN'); a = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
+            return FuncCallNode('str_concat', [a, b])
         elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
             if prop == 'magnitude':
                 if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
@@ -320,7 +338,7 @@ class Parser:
         return PrintNode(e)
     def for_stmt(self):
         self.eat('KEYWORD'); var = self.cur().value; self.eat('IDENT')
-        self.eat('KEYWORD'); iter = self.comparison(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        self.eat('KEYWORD'); iter = self.or_expr(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
         body = []
         while self.cur() and self.cur().type != 'DEDENT':
             if self.cur().type == 'NEWLINE': self.pos += 1; continue
@@ -328,7 +346,7 @@ class Parser:
         self.eat('DEDENT')
         return ForNode(var, iter, body)
     def while_stmt(self):
-        self.eat('KEYWORD'); cond = self.comparison(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
+        self.eat('KEYWORD'); cond = self.or_expr(); self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
         body = []
         while self.cur() and self.cur().type != 'DEDENT':
             if self.cur().type == 'NEWLINE': self.pos += 1; continue
@@ -337,7 +355,7 @@ class Parser:
         return WhileNode(cond, body)
     def if_stmt(self):
         self.eat('KEYWORD')
-        cond = self.comparison()
+        cond = self.or_expr()
         self.eat('COLON'); self.eat('NEWLINE'); self.eat('INDENT')
         body = []
         while self.cur() and self.cur().type != 'DEDENT':
@@ -416,6 +434,21 @@ class Parser:
         module = self.cur().value; self.eat('IDENT')
         imported_modules.add(module)
         return ImportNode(module)
+
+    def or_expr(self):
+        node = self.and_expr()
+        while self.cur() and self.cur().type == 'KEYWORD' and self.cur().value == 'or':
+            self.eat('KEYWORD')
+            node = LogicalOpNode(node, '||', self.and_expr())
+        return node
+
+    def and_expr(self):
+        node = self.comparison()
+        while self.cur() and self.cur().type == 'KEYWORD' and self.cur().value == 'and':
+            self.eat('KEYWORD')
+            node = LogicalOpNode(node, '&&', self.comparison())
+        return node
+
     def comparison(self):
         node = self.expr()
         while self.cur() and self.cur().type in ('GT', 'LT', 'EQ', 'NEQ', 'GTE', 'LTE'):
@@ -438,6 +471,9 @@ class Parser:
         return node
     def factor(self):
         t = self.cur()
+        if t.type == 'KEYWORD' and t.value == 'not':
+            self.eat('KEYWORD')
+            return NotNode(self.factor())
         if t.type == 'AMP': self.eat('AMP'); n = self.cur().value; self.eat('IDENT'); return AddrNode(n)
         if t.type == 'STAR': self.eat('STAR'); n = self.cur().value; self.eat('IDENT'); return DerefNode(n)
         if t.type == 'NUMBER': self.eat('NUMBER'); return NumNode(float(t.value) if '.' in t.value else int(t.value))
@@ -568,13 +604,14 @@ def transpile(n, indent=1):
         if isinstance(n.e, StructCreateNode):
             return f"{ind}{n.e.name} {n.n} = {{0}};"
         if isinstance(n.e, ArrayLiteralNode):
-            return f"{ind}int {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
+            ct = 'double' if any(isinstance(e, NumNode) and isinstance(e.v, float) for e in n.e.elements) else 'int'
+            return f"{ind}{ct} {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
         if isinstance(n.e, (FileReadNode, NetGetNode, NetRecvNode)):
             string_vars.add(n.n)
             return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         if isinstance(n.e, FuncCallNode):
             fname = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
-            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get'):
+            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get', 'str_concat', 'str_from_char'):
                 string_vars.add(n.n)
                 return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         if isinstance(n.e, StrNode):
@@ -594,7 +631,7 @@ def transpile(n, indent=1):
             return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         if isinstance(n.e, FuncCallNode):
             fname = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
-            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get'):
+            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get', 'str_concat', 'str_from_char'):
                 return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         if isinstance(n.e, StrNode):
             return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
@@ -605,9 +642,17 @@ def transpile(n, indent=1):
     if isinstance(n, ArrayAssignNode):
         if n.name in list_vars: return f"{ind}{n.name}.data[{transpile(n.idx, 0)}] = {transpile(n.val, 0)};"
         return f"{ind}{n.name}[{transpile(n.idx, 0)}] = {transpile(n.val, 0)};"
+    if isinstance(n, LogicalOpNode):
+        return f"({transpile(n.l, 0)} {n.op} {transpile(n.r, 0)})"
+    if isinstance(n, NotNode):
+        return f"(!{transpile(n.expr, 0)})"
     if isinstance(n, BinOpNode): return f"({transpile(n.l, 0)} {n.op} {transpile(n.r, 0)})"
     if isinstance(n, PrintNode):
         inner = transpile(n.e, 0)
+        if isinstance(n.e, VarNode) and var_type.get(n.e.n) == 'double': return f'{ind}printf("%f\\n", {inner});'
+        if isinstance(n.e, FuncCallNode):
+            _fn = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
+            if func_ret.get(_fn) == 'Float' or _fn in ('vec_dot','vec_magnitude','vec_similarity'): return f'{ind}printf("%f\\n", {inner});'
         if isinstance(n.e, StrNode): return f'{ind}printf("{inner[1:-1]}\\n");'
         if isinstance(n.e, (VectorOpNode, RAMLoadNode)): return f'{ind}printf("%f\\n", {inner});'
         if isinstance(n.e, (FileReadNode, NetGetNode, NetRecvNode)): return f'{ind}printf("%s\\n", {inner});'
@@ -738,6 +783,44 @@ def _collect_strings(nodes):
 string_vars.clear()
 _collect_strings(ast)
 
+func_ret = {}
+var_type = {}
+
+def _collect_funcs(nodes):
+    for nd in nodes:
+        if isinstance(nd, FuncDefNode):
+            func_ret[nd.name] = nd.ret_type
+        for a in ('body','else_body','catch_body'):
+            b = getattr(nd, a, None)
+            if isinstance(b, list): _collect_funcs(b)
+
+def _collect_types(nodes):
+    for nd in nodes:
+        if isinstance(nd, DeclNode):
+            x = nd.e; t = None
+            if isinstance(x, StrNode): t = 'char*'
+            elif isinstance(x, NumNode): t = 'double' if isinstance(x.v, float) else 'int'
+            elif isinstance(x, ArrayLiteralNode):
+                t = 'double*' if any(isinstance(e, NumNode) and isinstance(e.v, float) for e in x.elements) else 'int*'
+            elif isinstance(x, (FileReadNode, NetGetNode, NetRecvNode)): t = 'char*'
+            elif isinstance(x, (VectorOpNode, RAMLoadNode)): t = 'double'
+            elif isinstance(x, FuncCallNode):
+                fn = x.name.field if isinstance(x.name, StructAccessNode) else x.name
+                rt = func_ret.get(fn)
+                if rt: t = map_type(rt)
+                elif fn in ('str_concat', 'str_from_char'): t = 'char*'
+                elif fn in ('str_len', 'str_char_at'): t = 'int'
+                elif fn in ('net_recv','file_read','net_get'): t = 'char*'
+                elif fn in ('vec_dot','vec_magnitude','vec_similarity'): t = 'double'
+            if t: var_type[nd.n] = t
+        for a in ('body','else_body','catch_body'):
+            b = getattr(nd, a, None)
+            if isinstance(b, list): _collect_types(b)
+
+_collect_funcs(ast)
+_collect_types(ast)
+
+
 
 c_code = """#include <stdio.h>
 #include <stdlib.h>
@@ -802,6 +885,26 @@ char* net_get(const char* url) {
 // ==========================================
 // DTSFS RAW SOCKET ENGINE
 // ==========================================
+
+// H-CODE STRING PRIMITIVES
+
+char* str_from_char(int c) {
+    char* buf = (char*)malloc(2);
+    buf[0] = (char)c;
+    buf[1] = '\0';
+    return buf;
+}
+
+int str_len(const char* s) { return s ? strlen(s) : 0; }
+int str_char_at(const char* s, int i) { return s ? (int)s[i] : 0; }
+char* str_concat(const char* a, const char* b) {
+    if (!a) a = ""; if (!b) b = "";
+    size_t la = strlen(a), lb = strlen(b);
+    char* res = (char*)malloc(la + lb + 1);
+    strcpy(res, a); strcpy(res + la, b);
+    return res;
+}
+
 int net_listen(int port) {
     int server = socket(AF_INET, SOCK_STREAM, 0);
     if (server < 0) return -1;
@@ -851,6 +954,71 @@ void net_close(int sock) {
 
 """
 
+
+c_code += """
+#include <pthread.h>
+#include <time.h>
+
+typedef struct { int* a; int* b; int lo; int hi; long long part; } ParArg;
+
+static void* par_dot_worker(void* v) {
+    ParArg* g = (ParArg*)v;
+    long long s = 0;
+    for (int i = g->lo; i < g->hi; i++) s += (long long)g->a[i] * g->b[i];
+    g->part = s;
+    return NULL;
+}
+
+long long par_dot(int* a, int* b, int n) {
+    int T = 8;
+    pthread_t th[8];
+    ParArg g[8];
+    int chunk = n / T;
+    if (chunk < 1) chunk = 1;
+    for (int t = 0; t < T; t++) {
+        g[t].a = a; g[t].b = b;
+        g[t].lo = t * chunk;
+        g[t].hi = (t == T - 1) ? n : (t + 1) * chunk;
+        if (g[t].lo > n) g[t].lo = n;
+        g[t].part = 0;
+        pthread_create(&th[t], NULL, par_dot_worker, &g[t]);
+    }
+    long long total = 0;
+    for (int t = 0; t < T; t++) { pthread_join(th[t], NULL); total += g[t].part; }
+    return total;
+}
+
+static double now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1000000.0;
+}
+
+int bench_dot(int n) {
+    int* a = (int*)malloc((size_t)n * sizeof(int));
+    int* b = (int*)malloc((size_t)n * sizeof(int));
+    if (!a || !b) { printf("alloc failed\\n"); return 1; }
+    for (int i = 0; i < n; i++) { a[i] = i % 100; b[i] = (i % 50) + 1; }
+
+    double t0 = now_ms();
+    long long seq = 0;
+    for (int i = 0; i < n; i++) seq += (long long)a[i] * b[i];
+    double t1 = now_ms();
+
+    long long par = par_dot(a, b, n);
+    double t2 = now_ms();
+
+    printf("elements      : %d\\n", n);
+    printf("sequential    : %.2f ms\\n", t1 - t0);
+    printf("parallel x8   : %.2f ms\\n", t2 - t1);
+    printf("speedup       : %.2fx\\n", (t1 - t0) / (t2 - t1));
+    printf("results match : %s\\n", seq == par ? "YES" : "NO");
+
+    free(a); free(b);
+    return 0;
+}
+"""
+
 top_level = []
 main_code = []
 for node in ast:
@@ -868,4 +1036,4 @@ for node in main_code:
 c_code += "    return 0;\n}\n"
 
 with open("output.c", "w") as f: f.write(c_code)
-os.system("clang output.c -o hcode_app -lm 2>&1 && ./hcode_app")
+os.system("clang output.c -O2 -o hcode_app -lm -pthread 2>&1 && ./hcode_app")

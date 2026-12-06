@@ -1,0 +1,24 @@
+print("=== H-Code Logic Test ===")
+
+let x = 10
+let y = 20
+
+print("x > 5 and y < 30:")
+if x > 5 and y < 30:
+    print(1)
+else:
+    print(0)
+
+print("x == 5 or y == 20:")
+if x == 5 or y == 20:
+    print(1)
+else:
+    print(0)
+
+print("not (x == 10):")
+if not (x == 10):
+    print(1)
+else:
+    print(0)
+
+print("=== Logic Verified ===")

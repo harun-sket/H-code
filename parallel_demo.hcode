@@ -1,0 +1,9 @@
+print("=== H-Code Parallel Compute: scaling test ===")
+
+print("--- n = 2,000,000 (overhead dominates) ---")
+bench_dot(2000000)
+
+print("--- n = 20,000,000 (work dominates) ---")
+bench_dot(20000000)
+
+print("=== same kernel, different workload ===")

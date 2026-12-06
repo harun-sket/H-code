@@ -1,0 +1,17 @@
+print("=== H-Code String Primitives ===")
+
+let s1 = "Hello"
+let s2 = " H-Code"
+
+print("Length of s1:")
+print(str.len(s1))
+
+print("Char at index 1 (should be 101 for 'e'):")
+print(str.char_at(s1, 1))
+
+let s3 = str.concat(s1, s2)
+print("Concatenated:")
+print(s3)
+
+print("Length of concatenated:")
+print(str.len(s3))

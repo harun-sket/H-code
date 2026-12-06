@@ -1,7 +1,7 @@
 {
   "name": "hcode-lang",
-  "version": "1.2.0",
-  "description": "H-code: A fast systems programming language with Python-like syntax, C backend, pointers, inline assembly, vectors, and fast RAM.",
+  "version": "1.3.0",
+  "description": "H-code: A fast systems programming language with Python-like syntax, C backend, parallel compute, DTSFS protocol, and float math.",
   "main": "cli.js",
   "bin": {
     "hcode": "./cli.js"
@@ -17,8 +17,9 @@
     "hynaweb",
     "transpiler",
     "c-backend",
-    "ai",
-    "vectors"
+    "parallel-compute",
+    "dtsfs",
+    "networking"
   ],
   "author": "HYNAWEB",
   "license": "SEE LICENSE IN LICENSE",

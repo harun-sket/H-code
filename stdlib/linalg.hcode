@@ -42,3 +42,15 @@ func fact(n: Int) -> Int:
     for i in 1..n:
         r = r * (i + 1)
     return r
+
+func dot_f(a: Float[], b: Float[], n: Int) -> Float:
+    let s = 0.0
+    for i in 0..n:
+        s = s + a[i] * b[i]
+    return s
+
+func mean_f(a: Float[], n: Int) -> Float:
+    let s = 0.0
+    for i in 0..n:
+        s = s + a[i]
+    return s / n
