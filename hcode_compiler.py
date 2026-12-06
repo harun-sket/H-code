@@ -143,6 +143,21 @@ class ThrowNode(ASTNode):
     def __init__(self, expr): self.expr = expr
 class NetGetNode(ASTNode):
     def __init__(self, url): self.url = url
+
+# NEW: DTSFS Raw Socket Nodes
+class NetListenNode(ASTNode):
+    def __init__(self, port): self.port = port
+class NetAcceptNode(ASTNode):
+    def __init__(self, server): self.server = server
+class NetConnectNode(ASTNode):
+    def __init__(self, host, port): self.host, self.port = host, port
+class NetSendNode(ASTNode):
+    def __init__(self, sock, data): self.sock, self.data = sock, data
+class NetRecvNode(ASTNode):
+    def __init__(self, sock): self.sock = sock
+class NetCloseNode(ASTNode):
+    def __init__(self, sock): self.sock = sock
+
 class GfxInitNode(ASTNode): pass
 class GfxClearNode(ASTNode):
     def __init__(self, r, g, b): self.r, self.g, self.b = r, g, b
@@ -197,48 +212,7 @@ class Parser:
             if self.cur() and self.cur().type == 'DOT':
                 self.eat('DOT')
                 prop = self.cur().value; self.eat('IDENT')
-                
-                if prop == 'len': 
-                    node = ListLenNode(n)
-                elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
-                    if prop == 'magnitude':
-                        if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
-                        node = VectorOpNode(n, prop)
-                    else:
-                        self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
-                        node = VectorOpNode(n, prop, arg)
-                elif prop == 'store':
-                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
-                    v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
-                    self.eat('RPAREN')
-                    node = RAMStoreNode(n, idx, v1, v2, v3)
-                elif prop == 'load':
-                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
-                    node = RAMLoadNode(n, idx, dim)
-                elif prop == 'read':
-                    self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
-                    node = FileReadNode(filename)
-                elif prop == 'write':
-                    self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
-                    node = FileWriteNode(filename, content)
-                elif prop == 'get' and n == 'net':
-                    self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
-                    node = NetGetNode(url)
-                elif prop == 'init' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxInitNode()
-                elif prop == 'clear' and n == 'gfx':
-                    self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
-                    node = GfxClearNode(r, g, b)
-                elif prop == 'present' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxPresentNode()
-                elif prop == 'quit' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxQuitNode()
-                else:
-                    node = StructAccessNode(n, prop)
-                
+                node = self._handle_dot_method(n, prop)
                 if self.cur() and self.cur().type == 'LPAREN':
                     self.eat('LPAREN')
                     args = []
@@ -248,9 +222,7 @@ class Parser:
                             self.eat('COMMA'); args.append(self.expr())
                     self.eat('RPAREN')
                     return FuncCallNode(node, args)
-                
                 return node
-                
             if self.cur() and self.cur().type == 'LPAREN':
                 if n in struct_names:
                     self.eat('LPAREN'); self.eat('RPAREN')
@@ -274,6 +246,69 @@ class Parser:
             else:
                 return VarNode(n)
         return self.expr()
+    def _handle_dot_method(self, n, prop):
+        if prop == 'push':
+            self.eat('LPAREN'); val = self.expr(); self.eat('RPAREN')
+            return ListPushNode(n, val)
+        elif prop == 'len':
+            return ListLenNode(n)
+        elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
+            if prop == 'magnitude':
+                if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
+                return VectorOpNode(n, prop)
+            else:
+                self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
+                return VectorOpNode(n, prop, arg)
+        elif prop == 'store':
+            self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
+            v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
+            self.eat('RPAREN')
+            return RAMStoreNode(n, idx, v1, v2, v3)
+        elif prop == 'load':
+            self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
+            return RAMLoadNode(n, idx, dim)
+        elif prop == 'read':
+            self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
+            return FileReadNode(filename)
+        elif prop == 'write':
+            self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
+            return FileWriteNode(filename, content)
+        # DTSFS Raw Socket Methods
+        elif prop == 'listen' and n == 'net':
+            self.eat('LPAREN'); port = self.expr(); self.eat('RPAREN')
+            return NetListenNode(port)
+        elif prop == 'accept' and n == 'net':
+            self.eat('LPAREN'); server = self.expr(); self.eat('RPAREN')
+            return NetAcceptNode(server)
+        elif prop == 'connect' and n == 'net':
+            self.eat('LPAREN'); host = self.expr(); self.eat('COMMA'); port = self.expr(); self.eat('RPAREN')
+            return NetConnectNode(host, port)
+        elif prop == 'send' and n == 'net':
+            self.eat('LPAREN'); sock = self.expr(); self.eat('COMMA'); data = self.expr(); self.eat('RPAREN')
+            return NetSendNode(sock, data)
+        elif prop == 'recv' and n == 'net':
+            self.eat('LPAREN'); sock = self.expr(); self.eat('RPAREN')
+            return NetRecvNode(sock)
+        elif prop == 'close' and n == 'net':
+            self.eat('LPAREN'); sock = self.expr(); self.eat('RPAREN')
+            return NetCloseNode(sock)
+        elif prop == 'get' and n == 'net':
+            self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
+            return NetGetNode(url)
+        elif prop == 'init' and n == 'gfx':
+            self.eat('LPAREN'); self.eat('RPAREN')
+            return GfxInitNode()
+        elif prop == 'clear' and n == 'gfx':
+            self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
+            return GfxClearNode(r, g, b)
+        elif prop == 'present' and n == 'gfx':
+            self.eat('LPAREN'); self.eat('RPAREN')
+            return GfxPresentNode()
+        elif prop == 'quit' and n == 'gfx':
+            self.eat('LPAREN'); self.eat('RPAREN')
+            return GfxQuitNode()
+        else:
+            return StructAccessNode(n, prop)
     def decl(self):
         kw = self.cur().value; self.eat('KEYWORD')
         n = self.cur().value; self.eat('IDENT')
@@ -441,47 +476,7 @@ class Parser:
             if self.cur() and self.cur().type == 'DOT':
                 self.eat('DOT')
                 prop = self.cur().value; self.eat('IDENT')
-                if prop == 'len': 
-                    node = ListLenNode(n)
-                elif prop in ('dot', 'similarity', 'add', 'scale', 'magnitude'):
-                    if prop == 'magnitude':
-                        if self.cur() and self.cur().type == 'LPAREN': self.eat('LPAREN'); self.eat('RPAREN')
-                        node = VectorOpNode(n, prop)
-                    else:
-                        self.eat('LPAREN'); arg = self.expr(); self.eat('RPAREN')
-                        node = VectorOpNode(n, prop, arg)
-                elif prop == 'store':
-                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA')
-                    v1 = self.expr(); self.eat('COMMA'); v2 = self.expr(); self.eat('COMMA'); v3 = self.expr()
-                    self.eat('RPAREN')
-                    node = RAMStoreNode(n, idx, v1, v2, v3)
-                elif prop == 'load':
-                    self.eat('LPAREN'); idx = self.expr(); self.eat('COMMA'); dim = self.expr(); self.eat('RPAREN')
-                    node = RAMLoadNode(n, idx, dim)
-                elif prop == 'read':
-                    self.eat('LPAREN'); filename = self.expr(); self.eat('RPAREN')
-                    node = FileReadNode(filename)
-                elif prop == 'write':
-                    self.eat('LPAREN'); filename = self.expr(); self.eat('COMMA'); content = self.expr(); self.eat('RPAREN')
-                    node = FileWriteNode(filename, content)
-                elif prop == 'get' and n == 'net':
-                    self.eat('LPAREN'); url = self.expr(); self.eat('RPAREN')
-                    node = NetGetNode(url)
-                elif prop == 'init' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxInitNode()
-                elif prop == 'clear' and n == 'gfx':
-                    self.eat('LPAREN'); r = self.expr(); self.eat('COMMA'); g = self.expr(); self.eat('COMMA'); b = self.expr(); self.eat('RPAREN')
-                    node = GfxClearNode(r, g, b)
-                elif prop == 'present' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxPresentNode()
-                elif prop == 'quit' and n == 'gfx':
-                    self.eat('LPAREN'); self.eat('RPAREN')
-                    node = GfxQuitNode()
-                else:
-                    node = StructAccessNode(n, prop)
-                
+                node = self._handle_dot_method(n, prop)
                 if self.cur() and self.cur().type == 'LPAREN':
                     self.eat('LPAREN')
                     args = []
@@ -491,7 +486,6 @@ class Parser:
                             self.eat('COMMA'); args.append(self.expr())
                     self.eat('RPAREN')
                     return FuncCallNode(node, args)
-                
                 return node
             if self.cur() and self.cur().type == 'LBRACKET':
                 self.eat('LBRACKET'); idx = self.expr(); self.eat('RBRACKET')
@@ -509,6 +503,9 @@ class Parser:
         raise RuntimeError(f'[PARSE ERROR] Unexpected token: {t}')
 
 list_vars = set()
+string_vars = set()
+string_vars = set()
+string_vars = set()
 
 def transpile(n, indent=1):
     ind = "    " * indent
@@ -535,12 +532,11 @@ def transpile(n, indent=1):
     if isinstance(n, FuncDefNode):
         params = ", ".join([f"{map_type(t)} {p}" for p, t in n.params])
         ret = map_type(n.ret_type)
-        body = "\n".join([transpile(s, 1) for s in n.body])
+        body = "\n".join([transpile_stmt(s, 1) for s in n.body])
         return f"{ret} {n.name}({params}) {{\n{body}\n}}"
     if isinstance(n, FuncCallNode):
-        # Strip module prefix for imported functions
         if isinstance(n.name, StructAccessNode):
-            func_name = n.name.field  # Just use the function name, not module.func
+            func_name = n.name.field
         else:
             func_name = n.name
         args = ", ".join([transpile(a, 0) for a in n.args])
@@ -573,10 +569,35 @@ def transpile(n, indent=1):
             return f"{ind}{n.e.name} {n.n} = {{0}};"
         if isinstance(n.e, ArrayLiteralNode):
             return f"{ind}int {n.n}[] = {{{', '.join([transpile(e, 0) for e in n.e.elements])}}};"
-        if isinstance(n.e, FileReadNode):
-            return f"{ind}char* {n.n} = file_read({transpile(n.e.filename, 0)});"
+        if isinstance(n.e, (FileReadNode, NetGetNode, NetRecvNode)):
+            string_vars.add(n.n)
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, FuncCallNode):
+            fname = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
+            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get'):
+                string_vars.add(n.n)
+                return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, StrNode):
+            string_vars.add(n.n)
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         if isinstance(n.e, NetGetNode):
             return f"{ind}char* {n.n} = net_get({transpile(n.e.url, 0)});"
+        if isinstance(n.e, NetRecvNode):
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, NetRecvNode):
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, (NetListenNode, NetConnectNode, NetAcceptNode)):
+            return f"{ind}int {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, NetSendNode):
+            return f"{ind}int {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, (FileReadNode, NetGetNode, NetRecvNode)):
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, FuncCallNode):
+            fname = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
+            if fname in ('dtsfs_encode', 'dtsfs_decode', 'net_recv', 'file_read', 'net_get'):
+                return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
+        if isinstance(n.e, StrNode):
+            return f"{ind}char* {n.n} = {transpile(n.e, 0)};"
         ct = "int*" if isinstance(n.e, AddrNode) else ("double" if isinstance(n.e, NumNode) and isinstance(n.e.v, float) else "int")
         return f"{ind}{ct} {n.n} = {transpile(n.e, 0)};"
     if isinstance(n, AssignNode): return f"{ind}{n.n} = {transpile(n.e, 0)};"
@@ -589,28 +610,32 @@ def transpile(n, indent=1):
         inner = transpile(n.e, 0)
         if isinstance(n.e, StrNode): return f'{ind}printf("{inner[1:-1]}\\n");'
         if isinstance(n.e, (VectorOpNode, RAMLoadNode)): return f'{ind}printf("%f\\n", {inner});'
-        if isinstance(n.e, FileReadNode): return f'{ind}printf("%s\\n", {inner});'
-        if isinstance(n.e, FuncCallNode): return f'{ind}printf("%d\\n", {inner});'
-        if isinstance(n.e, NetGetNode): return f'{ind}printf("%s\\n", {inner});'
+        if isinstance(n.e, (FileReadNode, NetGetNode, NetRecvNode)): return f'{ind}printf("%s\\n", {inner});'
+        if isinstance(n.e, FuncCallNode):
+            fname = n.e.name.field if isinstance(n.e.name, StructAccessNode) else n.e.name
+            if fname in ("dtsfs_encode", "dtsfs_decode", "net_recv", "file_read", "net_get"):
+                return f'{ind}printf("%s\\n", {inner});'
+            return f'{ind}printf("%d\\n", {inner});'
+        if isinstance(n.e, VarNode) and n.e.n in string_vars: return f'{ind}printf("%s\\n", {inner});'
         return f'{ind}printf("%d\\n", {inner});'
     if isinstance(n, ForNode):
         if isinstance(n.iter, RangeNode):
-            body = "\n".join([transpile(s, indent + 1) for s in n.body])
+            body = "\n".join([transpile_stmt(s, indent + 1) for s in n.body])
             return f"{ind}for (int {n.var} = {transpile(n.iter.start, 0)}; {n.var} < {transpile(n.iter.end, 0)}; {n.var}++) {{\n{body}\n{ind}}}"
         return f"{ind}// For loop over collection"
     if isinstance(n, WhileNode):
-        body = "\n".join([transpile(s, indent + 1) for s in n.body])
+        body = "\n".join([transpile_stmt(s, indent + 1) for s in n.body])
         return f"{ind}while ({transpile(n.cond, 0)}) {{\n{body}\n{ind}}}"
     if isinstance(n, IfNode):
         cond = transpile(n.cond, 0)
-        body = "\n".join([transpile(s, indent + 1) for s in n.body])
+        body = "\n".join([transpile_stmt(s, indent + 1) for s in n.body])
         if n.else_body:
-            else_block = "\n".join([transpile(s, indent + 1) for s in n.else_body])
+            else_block = "\n".join([transpile_stmt(s, indent + 1) for s in n.else_body])
             return f"{ind}if ({cond}) {{\n{body}\n{ind}}} else {{\n{else_block}\n{ind}}}"
         return f"{ind}if ({cond}) {{\n{body}\n{ind}}}"
     if isinstance(n, TryNode):
-        body = "\n".join([transpile(s, indent + 1) for s in n.body])
-        catch_body = "\n".join([transpile(s, indent + 1) for s in n.catch_body])
+        body = "\n".join([transpile_stmt(s, indent + 1) for s in n.body])
+        catch_body = "\n".join([transpile_stmt(s, indent + 1) for s in n.catch_body])
         catch_body = catch_body.replace(f'printf("%d\\n", {n.catch_var});', f'printf("%s\\n", {n.catch_var});')
         return f"""{ind}{{
 {ind}    if (setjmp(_hcode_env) == 0) {{
@@ -622,25 +647,32 @@ def transpile(n, indent=1):
 {ind}}}"""
     if isinstance(n, ThrowNode):
         return f"{ind}hcode_throw({transpile(n.expr, 0)});"
-    if isinstance(n, FileReadNode):
-        return f"file_read({transpile(n.filename, 0)})"
-    if isinstance(n, FileWriteNode):
-        return f"{ind}file_write({transpile(n.filename, 0)}, {transpile(n.content, 0)});"
-    if isinstance(n, NetGetNode):
-        return f"net_get({transpile(n.url, 0)})"
-    if isinstance(n, GfxInitNode):
-        return f"{ind}gfx_init();"
-    if isinstance(n, GfxClearNode):
-        return f"{ind}gfx_clear({transpile(n.r, 0)}, {transpile(n.g, 0)}, {transpile(n.b, 0)});"
-    if isinstance(n, GfxPresentNode):
-        return f"{ind}gfx_present();"
-    if isinstance(n, GfxQuitNode):
-        return f"{ind}gfx_quit();"
+    if isinstance(n, FileReadNode): return f"file_read({transpile(n.filename, 0)})"
+    if isinstance(n, FileWriteNode): return f"{ind}file_write({transpile(n.filename, 0)}, {transpile(n.content, 0)});"
+    if isinstance(n, NetGetNode): return f"net_get({transpile(n.url, 0)})"
+    if isinstance(n, NetListenNode): return f"net_listen({transpile(n.port, 0)})"
+    if isinstance(n, NetAcceptNode): return f"net_accept({transpile(n.server, 0)})"
+    if isinstance(n, NetConnectNode): return f"net_connect({transpile(n.host, 0)}, {transpile(n.port, 0)})"
+    if isinstance(n, NetSendNode): return f"net_send({transpile(n.sock, 0)}, {transpile(n.data, 0)});";
+    if isinstance(n, NetRecvNode): return f"net_recv({transpile(n.sock, 0)})"
+    if isinstance(n, NetCloseNode): return f"{ind}net_close({transpile(n.sock, 0)});"
+    if isinstance(n, GfxInitNode): return f"{ind}gfx_init();"
+    if isinstance(n, GfxClearNode): return f"{ind}gfx_clear({transpile(n.r, 0)}, {transpile(n.g, 0)}, {transpile(n.b, 0)});"
+    if isinstance(n, GfxPresentNode): return f"{ind}gfx_present();"
+    if isinstance(n, GfxQuitNode): return f"{ind}gfx_quit();"
     if isinstance(n, BreakNode): return f"{ind}break;"
     if isinstance(n, ContinueNode): return f"{ind}continue;"
     if isinstance(n, RangeNode): return f"range({transpile(n.start, 0)}, {transpile(n.end, 0)})"
     if isinstance(n, ImportNode): return f"// Import: {n.module}"
     return ""
+
+
+def transpile_stmt(n, indent=1):
+    out = transpile(n, indent)
+    if isinstance(n, (FuncCallNode, NetSendNode)):
+        if not out.rstrip().endswith(';'):
+            out = out + ';'
+    return out
 
 def load_stdlib(module_name):
     stdlib_paths = [
@@ -680,21 +712,42 @@ if len(sys.argv) < 2:
     print("Usage: python hcode_compiler.py <file.hcode>"); sys.exit(1)
 
 filename = sys.argv[1]
-# Silent compilation
 with open(filename, 'r') as f: hcode_source = f.read()
 
 base_dir = os.path.dirname(os.path.abspath(filename))
 hcode_source = preprocess_imports(hcode_source, base_dir)
 
-list_vars.clear(); struct_names.clear(); func_names.clear(); imported_modules.clear()
+list_vars.clear(); struct_names.clear(); func_names.clear(); imported_modules.clear(); string_vars.clear(); string_vars.clear()
 ast = Parser(lex(hcode_source)).parse()
+
+def _collect_strings(nodes):
+    for nd in nodes:
+        if isinstance(nd, DeclNode):
+            x = nd.e
+            if isinstance(x, (StrNode, FileReadNode, NetGetNode, NetRecvNode)):
+                string_vars.add(nd.n)
+            elif isinstance(x, FuncCallNode):
+                fn = x.name.field if isinstance(x.name, StructAccessNode) else x.name
+                if fn in ('dtsfs_encode','dtsfs_decode','dtsfs_encrypt','dtsfs_decrypt','net_recv','file_read','net_get'):
+                    string_vars.add(nd.n)
+        for at in ('body','else_body','catch_body'):
+            b = getattr(nd, at, None)
+            if isinstance(b, list):
+                _collect_strings(b)
+
+string_vars.clear()
+_collect_strings(ast)
+
 
 c_code = """#include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
 #include <setjmp.h>
-#include <SDL2/SDL.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 typedef struct { int* data; int size; int capacity; } ListInt;
 void list_push(ListInt* list, int value) {
@@ -723,16 +776,12 @@ char* file_read(const char* filename) {
 
 void file_write(const char* filename, const char* content) {
     FILE* f = fopen(filename, "w");
-    if (f) {
-        fputs(content, f);
-        fclose(f);
-    }
+    if (f) { fputs(content, f); fclose(f); }
 }
 
 typedef jmp_buf hcode_jmp_buf;
 static hcode_jmp_buf _hcode_env;
 static const char* hcode_exception_msg = "";
-
 void hcode_throw(const char* msg) {
     hcode_exception_msg = msg;
     longjmp(_hcode_env, 1);
@@ -744,45 +793,60 @@ char* net_get(const char* url) {
     FILE* fp = popen(cmd, "r");
     if (!fp) return "Error: Could not execute curl";
     char* buffer = (char*)malloc(4096);
-    if (fread(buffer, 1, 4095, fp) > 0) {
-        buffer[4095] = '\\0';
-    } else {
-        buffer[0] = '\\0';
-    }
+    if (fread(buffer, 1, 4095, fp) > 0) buffer[4095] = '\\0';
+    else buffer[0] = '\\0';
     pclose(fp);
     return buffer;
 }
 
-static SDL_Window* hcode_window = NULL;
-static SDL_Renderer* hcode_renderer = NULL;
-
-void gfx_init() {
-    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
-        printf("SDL Init Error: %s\\n", SDL_GetError());
-        return;
-    }
-    hcode_window = SDL_CreateWindow("H-code Graphics", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 800, 600, SDL_WINDOW_SHOWN);
-    hcode_renderer = SDL_CreateRenderer(hcode_window, -1, SDL_RENDERER_ACCELERATED);
+// ==========================================
+// DTSFS RAW SOCKET ENGINE
+// ==========================================
+int net_listen(int port) {
+    int server = socket(AF_INET, SOCK_STREAM, 0);
+    if (server < 0) return -1;
+    int opt = 1;
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    struct sockaddr_in addr;
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;
+    addr.sin_port = htons(port);
+    if (bind(server, (struct sockaddr*)&addr, sizeof(addr)) < 0) { close(server); return -1; }
+    if (listen(server, 5) < 0) { close(server); return -1; }
+    return server;
 }
 
-void gfx_clear(int r, int g, int b) {
-    if (hcode_renderer) {
-        SDL_SetRenderDrawColor(hcode_renderer, r, g, b, 255);
-        SDL_RenderClear(hcode_renderer);
-    }
+int net_accept(int server) {
+    struct sockaddr_in client_addr;
+    socklen_t len = sizeof(client_addr);
+    return accept(server, (struct sockaddr*)&client_addr, &len);
 }
 
-void gfx_present() {
-    if (hcode_renderer) {
-        SDL_RenderPresent(hcode_renderer);
-        SDL_Delay(2000);
-    }
+int net_connect(const char* host, int port) {
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0) return -1;
+    struct sockaddr_in addr;
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    inet_pton(AF_INET, host, &addr.sin_addr);
+    if (connect(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) { close(sock); return -1; }
+    return sock;
 }
 
-void gfx_quit() {
-    if (hcode_renderer) SDL_DestroyRenderer(hcode_renderer);
-    if (hcode_window) SDL_DestroyWindow(hcode_window);
-    SDL_Quit();
+int net_send(int sock, const char* data) {;
+    return send(sock, data, strlen(data), 0);
+}
+
+char* net_recv(int sock) {
+    char* buffer = (char*)malloc(4096);
+    int n = recv(sock, buffer, 4095, 0);
+    if (n <= 0) { buffer[0] = '\\0'; return buffer; }
+    buffer[n] = '\\0';
+    return buffer;
+}
+
+void net_close(int sock) {
+    close(sock);
 }
 
 """
@@ -800,9 +864,8 @@ for node in top_level:
 
 c_code += "int main() {\n"
 for node in main_code:
-    c_code += transpile(node) + "\n"
+    c_code += transpile_stmt(node) + "\n"
 c_code += "    return 0;\n}\n"
 
 with open("output.c", "w") as f: f.write(c_code)
-# Silent execution
-os.system("clang output.c -o hcode_app -lm -lSDL2 2>&1 && ./hcode_app")
+os.system("clang output.c -o hcode_app -lm 2>&1 && ./hcode_app")

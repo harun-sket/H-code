@@ -1,0 +1,44 @@
+// ============================================
+// H-Code Standard Library: Linear Algebra
+// The math layer that feeds GPU compute.
+// ============================================
+
+func dot(a: Int[], b: Int[], n: Int) -> Int:
+    let s = 0
+    for i in 0..n:
+        s = s + a[i] * b[i]
+    return s
+
+func vec_sum(a: Int[], n: Int) -> Int:
+    let s = 0
+    for i in 0..n:
+        s = s + a[i]
+    return s
+
+func vec_mean(a: Int[], n: Int) -> Int:
+    return vec_sum(a, n) / n
+
+func vec_max(a: Int[], n: Int) -> Int:
+    let m = a[0]
+    for i in 1..n:
+        if a[i] > m:
+            m = a[i]
+    return m
+
+func vec_mag2(a: Int[], n: Int) -> Int:
+    let s = 0
+    for i in 0..n:
+        s = s + a[i] * a[i]
+    return s
+
+func ipow(base: Int, exp: Int) -> Int:
+    let r = 1
+    for i in 0..exp:
+        r = r * base
+    return r
+
+func fact(n: Int) -> Int:
+    let r = 1
+    for i in 1..n:
+        r = r * (i + 1)
+    return r

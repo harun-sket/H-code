@@ -1,0 +1,17 @@
+// DTSFS Client - Connects to server on port 9000
+print("DTSFS Client connecting...")
+
+let sock = net.connect("127.0.0.1", 9000)
+if sock < 0:
+    print("Failed to connect")
+else:
+    print("Connected to server!")
+    
+    net.send(sock, "Hello from DTSFS!")
+    
+    let reply = net.recv(sock)
+    print("Server replied: ")
+    print(reply)
+    
+    net.close(sock)
+    print("Done.")

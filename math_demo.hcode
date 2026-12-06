@@ -1,0 +1,30 @@
+import linalg
+
+let a = [1, 2, 3, 4]
+let b = [5, 6, 7, 8]
+let n = 4
+
+print("=== H-Code Linear Algebra Demo ===")
+
+print("dot(a,b) =")
+print(dot(a, b, n))
+
+print("vec_sum(a) =")
+print(vec_sum(a, n))
+
+print("vec_mean(a) =")
+print(vec_mean(a, n))
+
+print("vec_max(b) =")
+print(vec_max(b, n))
+
+print("vec_mag2(a) =")
+print(vec_mag2(a, n))
+
+print("ipow(2,10) =")
+print(ipow(2, 10))
+
+print("fact(5) =")
+print(fact(5))
+
+print("=== This is the kernel the GPU will run ===")

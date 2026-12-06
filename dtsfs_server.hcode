@@ -1,0 +1,19 @@
+// DTSFS Server - Listens on port 9000
+print("DTSFS Server starting on port 9000...")
+
+let server = net.listen(9000)
+if server < 0:
+    print("Failed to start server")
+else:
+    print("Server ready. Waiting for client...")
+    let client = net.accept(server)
+    print("Client connected!")
+    
+    let msg = net.recv(client)
+    print("Received: ")
+    print(msg)
+    
+    net.send(client, "ACK:OK")
+    net.close(client)
+    net.close(server)
+    print("Connection closed.")
